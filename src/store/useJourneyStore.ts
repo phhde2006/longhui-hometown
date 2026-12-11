@@ -1,0 +1,297 @@
+import { create } from 'zustand';
+import { MemoryItem, SceneId } from '../data/types';
+import { SCENES } from '../data/scenes';
+
+const MEMORY_STORAGE_KEY = 'longhui_hometown_memories_v1';
+
+export type LabModalId = 'stitch' | 'print' | 'sound' | 'map' | null;
+export type QualityTier = 'high' | 'medium' | 'low';
+export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
+export type VisualEngineMode = '3d-ac' | 'cinema-d';
+
+function detectInitialVisualEngine(): VisualEngineMode {
+  if (typeof window === 'undefined') return 'cinema-d';
+  const params = new URLSearchParams(window.location.search);
+  const raw = (params.get('view') || params.get('mode') || '').toLowerCase();
+  if (raw === '3d' || raw === 'ac' || raw === '3d-ac') {
+    return '3d-ac';
+  }
+  if (raw === 'cinema' || raw === 'd' || raw === 'depth' || raw === 'cinema-d') {
+    return 'cinema-d';
+  }
+  return 'cinema-d';
+}
+
+function loadSavedMemories(): MemoryItem[] {
+  try {
+    const raw = localStorage.getItem(MEMORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function persistMemories(items: MemoryItem[]) {
+  try {
+    localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // 忽略隐私模式或配额受限
+  }
+}
+
+function detectInitialQuality(): QualityTier {
+  if (typeof window === 'undefined') return 'high';
+  const isMobile = window.innerWidth < 768;
+  const cores = navigator.hardwareConcurrency || 4;
+  if (isMobile || cores <= 4) return 'medium';
+  return 'high';
+}
+
+function detectReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+interface JourneyState {
+  // 开场与叙事导航
+  hasEnteredWorld: boolean;
+  activeScene: SceneId;
+  sceneDepthProgress: number; // 0..1 滚轮推进场景纵深
+  activeLab: LabModalId;
+  memoryDrawerOpen: boolean;
+  sourceModalOpen: boolean;
+  isTransitioning: boolean;
+  narrativeCollapsed: boolean;
+  seasonGalleryCollapsed: boolean;
+
+  // 场景内部交互状态
+  selectedMotifId: string;
+  selectedTantouPlateIndex: number;
+  weiyuanPageIndex: number;
+  weiyuanWorldMode: 'ancient' | 'modern';
+  season: SeasonId;
+  pointerNdc: { x: number; y: number };
+
+  // 音频控制（首页默认静音）
+  isMuted: boolean;
+  masterVolume: number;
+  ambientEnabled: boolean;
+  sceneVolumes: Record<SceneId, number>;
+  activeSoundPresetId: 'xuefeng-dawn' | 'wuwa-motif' | 'zishui-night' | null;
+  micActive: boolean;
+  micError: string | null;
+
+  // 性能与适配
+  quality: QualityTier;
+  visualEngine: VisualEngineMode;
+  reducedMotion: boolean;
+  webglFallback: boolean;
+  pageVisible: boolean;
+
+  // 我的隆回记忆（localStorage 持久化）
+  memories: MemoryItem[];
+  lastCollectedToast: string | null;
+
+  // Actions
+  enterWorld: () => void;
+  setActiveScene: (id: SceneId) => void;
+  stepScene: (delta: 1 | -1) => void;
+  setSceneDepthProgress: (value: number) => void;
+  adjustSceneDepth: (delta: number) => void;
+  setActiveLab: (lab: LabModalId) => void;
+  setMemoryDrawerOpen: (open: boolean) => void;
+  setSourceModalOpen: (open: boolean) => void;
+  setNarrativeCollapsed: (collapsed: boolean) => void;
+  setSeasonGalleryCollapsed: (collapsed: boolean) => void;
+  toggleImmersiveView: () => void;
+  setSelectedMotifId: (id: string) => void;
+  setSelectedTantouPlateIndex: (idx: number) => void;
+  setWeiyuanPageIndex: (idx: number) => void;
+  setWeiyuanWorldMode: (mode: 'ancient' | 'modern') => void;
+  setSeason: (season: SeasonId) => void;
+  setPointerNdc: (x: number, y: number) => void;
+
+  setIsMuted: (muted: boolean) => void;
+  setMasterVolume: (vol: number) => void;
+  setAmbientEnabled: (enabled: boolean) => void;
+  setSceneVolume: (sceneId: SceneId, vol: number) => void;
+  setActiveSoundPresetId: (id: 'xuefeng-dawn' | 'wuwa-motif' | 'zishui-night' | null) => void;
+  setMicState: (active: boolean, error?: string | null) => void;
+
+  setQuality: (tier: QualityTier) => void;
+  setVisualEngine: (mode: VisualEngineMode) => void;
+  setReducedMotion: (val: boolean) => void;
+  setWebglFallback: (val: boolean) => void;
+  setPageVisible: (val: boolean) => void;
+
+  addMemory: (item: Omit<MemoryItem, 'id' | 'collectedAt'>) => void;
+  removeMemory: (id: string) => void;
+  clearMemories: () => void;
+  clearToast: () => void;
+}
+
+const DEFAULT_SCENE_VOLUMES: Record<SceneId, number> = {
+  'cloud-longhui': 0.72,
+  'huayao-mountain': 0.68,
+  'tantou-paper-fire': 0.75,
+  'valley-echo': 0.85,
+  'weiyuan-world': 0.66,
+  'human-longhui': 0.7,
+};
+
+export const useJourneyStore = create<JourneyState>((set, get) => ({
+  hasEnteredWorld: false,
+  activeScene: 'cloud-longhui',
+  sceneDepthProgress: 0.12,
+  activeLab: null,
+  memoryDrawerOpen: false,
+  sourceModalOpen: false,
+  isTransitioning: false,
+  narrativeCollapsed: false,
+  seasonGalleryCollapsed: false,
+
+  selectedMotifId: 'rock-flower',
+  selectedTantouPlateIndex: 0,
+  weiyuanPageIndex: 0,
+  weiyuanWorldMode: 'ancient',
+  season: 'autumn',
+  pointerNdc: { x: 0, y: 0 },
+
+  isMuted: true, // PART 07 硬性要求：首页默认静音
+  masterVolume: 0.75,
+  ambientEnabled: true,
+  sceneVolumes: DEFAULT_SCENE_VOLUMES,
+  activeSoundPresetId: null,
+  micActive: false,
+  micError: null,
+
+  quality: detectInitialQuality(),
+  visualEngine: detectInitialVisualEngine(),
+  reducedMotion: detectReducedMotion(),
+  webglFallback: false,
+  pageVisible: true,
+
+  memories: loadSavedMemories(),
+  lastCollectedToast: null,
+
+  enterWorld: () => set({ hasEnteredWorld: true }),
+
+  setActiveScene: (id) => {
+    if (get().activeScene === id) return;
+    set({
+      activeScene: id,
+      sceneDepthProgress: 0.15,
+      isTransitioning: true,
+    });
+    window.setTimeout(() => {
+      set({ isTransitioning: false });
+    }, 650);
+  },
+
+  stepScene: (delta) => {
+    const currentIdx = SCENES.findIndex((s) => s.id === get().activeScene);
+    const nextIdx = Math.max(0, Math.min(SCENES.length - 1, currentIdx + delta));
+    if (nextIdx !== currentIdx) {
+      get().setActiveScene(SCENES[nextIdx].id);
+    }
+  },
+
+  setSceneDepthProgress: (value) =>
+    set({ sceneDepthProgress: Math.max(0, Math.min(1, value)) }),
+
+  adjustSceneDepth: (delta) => {
+    const next = Math.max(0, Math.min(1, get().sceneDepthProgress + delta));
+    set({ sceneDepthProgress: next });
+  },
+
+  setActiveLab: (lab) => set({ activeLab: lab }),
+  setMemoryDrawerOpen: (open) => set({ memoryDrawerOpen: open }),
+  setSourceModalOpen: (open) => set({ sourceModalOpen: open }),
+  setNarrativeCollapsed: (collapsed) => set({ narrativeCollapsed: collapsed }),
+  setSeasonGalleryCollapsed: (collapsed) => set({ seasonGalleryCollapsed: collapsed }),
+  toggleImmersiveView: () => {
+    const state = get();
+    const shouldCollapse = !state.narrativeCollapsed || (state.activeScene === 'human-longhui' && !state.seasonGalleryCollapsed);
+    set({
+      narrativeCollapsed: shouldCollapse,
+      seasonGalleryCollapsed: shouldCollapse,
+    });
+  },
+  setSelectedMotifId: (id) => set({ selectedMotifId: id }),
+  setSelectedTantouPlateIndex: (idx) =>
+    set({ selectedTantouPlateIndex: Math.max(0, Math.min(3, idx)) }),
+  setWeiyuanPageIndex: (idx) => set({ weiyuanPageIndex: Math.max(0, Math.min(3, idx)) }),
+  setWeiyuanWorldMode: (mode) => set({ weiyuanWorldMode: mode }),
+  setSeason: (season) => set({ season }),
+  setPointerNdc: (x, y) => set({ pointerNdc: { x, y } }),
+
+  setIsMuted: (muted) => set({ isMuted: muted }),
+  setMasterVolume: (vol) => set({ masterVolume: Math.max(0, Math.min(1, vol)) }),
+  setAmbientEnabled: (enabled) => set({ ambientEnabled: enabled }),
+  setSceneVolume: (sceneId, vol) =>
+    set((state) => ({
+      sceneVolumes: {
+        ...state.sceneVolumes,
+        [sceneId]: Math.max(0, Math.min(1, vol)),
+      },
+    })),
+  setActiveSoundPresetId: (id) => set({ activeSoundPresetId: id }),
+  setMicState: (active, error = null) => set({ micActive: active, micError: error }),
+
+  setQuality: (tier) => set({ quality: tier }),
+  setVisualEngine: (mode) => {
+    set({ visualEngine: mode });
+    if (typeof window !== 'undefined') {
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('view', mode === 'cinema-d' ? 'cinema' : '3d');
+        window.history.replaceState({}, '', url.toString());
+      } catch {
+        // 忽略受限环境
+      }
+    }
+  },
+  setReducedMotion: (val) => set({ reducedMotion: val }),
+  setWebglFallback: (val) => set({ webglFallback: val }),
+  setPageVisible: (val) => set({ pageVisible: val }),
+
+  addMemory: (item) => {
+    const existing = get().memories;
+    // 防止重复收藏同名非创作类文化卡片
+    if (!item.isDigitalCreation && existing.some((m) => m.title === item.title && m.type === item.type)) {
+      set({ lastCollectedToast: `「${item.title}」已在你的隆回记忆中` });
+      return;
+    }
+    const nextItem: MemoryItem = {
+      ...item,
+      id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      collectedAt: new Date().toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+    };
+    const nextList = [nextItem, ...existing].slice(0, 16);
+    persistMemories(nextList);
+    set({
+      memories: nextList,
+      lastCollectedToast: `已收入记忆行囊：「${item.title}」`,
+    });
+  },
+
+  removeMemory: (id) => {
+    const nextList = get().memories.filter((m) => m.id !== id);
+    persistMemories(nextList);
+    set({ memories: nextList });
+  },
+
+  clearMemories: () => {
+    persistMemories([]);
+    set({ memories: [] });
+  },
+
+  clearToast: () => set({ lastCollectedToast: null }),
+}));

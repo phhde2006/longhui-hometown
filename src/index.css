@@ -1,0 +1,338 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+:root {
+  /* 全局基础文化色板 */
+  --ink: #151719;
+  --ink-deep: #0e1012;
+  --ink-soft: rgba(21, 23, 25, 0.78);
+  --xuan: #e9e1d0;
+  --xuan-dim: rgba(233, 225, 208, 0.72);
+  --xuan-faint: rgba(233, 225, 208, 0.14);
+  --mist: #a6aaa6;
+  --mountain: #354c42;
+  --cinnabar: #b83b32;
+  --gold: #d4aa6a;
+
+  /* 动态章节强调色（由当前场景同步更新） */
+  --scene-accent: #b83b32;
+  --scene-secondary: #354c42;
+  --scene-glow: rgba(184, 59, 50, 0.25);
+
+  /* 东方电影排版 */
+  --font-serif-cn: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-serif-en: 'Cormorant Garamond', 'Georgia', serif;
+  --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  /* 统一动效缓动 */
+  --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ink: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--ink-deep);
+  color: var(--xuan);
+  font-family: var(--font-sans);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  selection-background-color: var(--cinnabar);
+}
+
+::selection {
+  background: rgba(184, 59, 50, 0.65);
+  color: var(--xuan);
+}
+
+/* 细微宣纸纤维与旧照胶片颗粒叠加层 */
+.xuan-grain-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 45;
+  opacity: 0.055;
+  mix-blend-mode: overlay;
+  background-image:
+    radial-gradient(rgba(233, 225, 208, 0.45) 0.5px, transparent 0.5px),
+    repeating-linear-gradient(
+      115deg,
+      rgba(233, 225, 208, 0.08) 0px,
+      rgba(233, 225, 208, 0.08) 1px,
+      transparent 1px,
+      transparent 9px
+    );
+  background-size: 4px 4px, 18px 18px;
+}
+
+/* 电影上下微暗角 */
+.cinema-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  background: radial-gradient(
+    ellipse 82% 76% at 50% 50%,
+    transparent 45%,
+    rgba(10, 12, 14, 0.52) 86%,
+    rgba(8, 10, 11, 0.82) 100%
+  );
+}
+
+/* 排版工具类 */
+.font-cn-serif {
+  font-family: var(--font-serif-cn);
+}
+
+.font-en-serif {
+  font-family: var(--font-serif-en);
+}
+
+.writing-vertical {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+}
+
+/* 宣纸与墨韵磨砂面板（拒绝模板圆角大白卡） */
+.ink-panel {
+  background: linear-gradient(
+    145deg,
+    rgba(18, 21, 23, 0.84) 0%,
+    rgba(14, 17, 19, 0.92) 100%
+  );
+  border: 1px solid rgba(233, 225, 208, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(233, 225, 208, 0.08);
+}
+
+.xuan-sheet {
+  background:
+    radial-gradient(circle at 18% 22%, rgba(255, 250, 238, 0.55), transparent 55%),
+    linear-gradient(160deg, #efe7d6 0%, #e4d8c1 100%);
+  color: #1b1917;
+  border: 1px solid rgba(90, 68, 46, 0.28);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* 朱砂方印 */
+.seal-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border: 1.5px solid var(--cinnabar);
+  color: var(--cinnabar);
+  font-family: var(--font-serif-cn);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  font-size: 11px;
+  line-height: 1.15;
+  background: rgba(184, 59, 50, 0.08);
+}
+
+/* 克制微交互按钮 */
+.btn-editorial {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border: 1px solid rgba(233, 225, 208, 0.34);
+  background: rgba(21, 23, 25, 0.55);
+  color: var(--xuan);
+  font-family: var(--font-serif-cn);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: all 0.35s var(--ease-cinematic);
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-editorial:hover {
+  border-color: var(--xuan);
+  background: rgba(233, 225, 208, 0.12);
+  transform: translateY(-1px);
+}
+
+.btn-editorial:active {
+  transform: translateY(0);
+}
+
+.btn-editorial:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.btn-cinnabar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border: 1px solid var(--cinnabar);
+  background: rgba(184, 59, 50, 0.88);
+  color: #f6efe3;
+  font-family: var(--font-serif-cn);
+  font-size: 13px;
+  letter-spacing: 0.14em;
+  cursor: pointer;
+  transition: all 0.35s var(--ease-cinematic);
+}
+
+.btn-cinnabar:hover {
+  background: #c94137;
+  box-shadow: 0 8px 28px rgba(184, 59, 50, 0.42);
+  transform: translateY(-1px);
+}
+
+/* 自定义细腻滚动条 */
+.custom-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(233, 225, 208, 0.28) transparent;
+}
+
+.custom-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.custom-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.custom-scroll::-webkit-scrollbar-thumb {
+  background: rgba(233, 225, 208, 0.25);
+  border-radius: 2px;
+}
+
+/* 减少动态效果系统无障碍支持 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 移动端适配微调 */
+@media (max-width: 768px) {
+  .desktop-only {
+    display: none !important;
+  }
+}
+
+/* 人间隆回四季风物画卷响应式切换（桌面端右侧独立悬帧，窄屏嵌合在叙事卡内防遮挡） */
+.season-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.season-mobile-card {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .season-desktop-gallery {
+    display: none !important;
+  }
+  .season-mobile-card {
+    display: block;
+  }
+}
+
+@media (max-width: 520px) {
+  .season-btn-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* 全屏交互实验室与档案弹窗层级（严格高于三维画布与顶部 HUD） */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-shell {
+  width: min(1140px, 100%);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.modal-shell-md {
+  width: min(920px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px 28px;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.drawer-shell {
+  width: min(680px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: 24px;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    padding: 8px;
+  }
+  .modal-shell,
+  .modal-shell-md,
+  .drawer-shell {
+    padding: 16px;
+  }
+}
+
+/* MapLibre 自定义墨韵弹窗 */
+.maplibregl-popup-content {
+  background: rgba(18, 21, 23, 0.94) !important;
+  color: #e9e1d0 !important;
+  border: 1px solid rgba(233, 225, 208, 0.24) !important;
+  border-radius: 2px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+.maplibregl-popup-tip {
+  border-top-color: rgba(18, 21, 23, 0.94) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: rgba(18, 21, 23, 0.85) !important;
+  border: 1px solid rgba(233, 225, 208, 0.2) !important;
+}
+
+.maplibregl-ctrl-group button {
+  filter: invert(0.9);
+}
