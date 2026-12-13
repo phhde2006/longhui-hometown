@@ -9,6 +9,15 @@ export type QualityTier = 'high' | 'medium' | 'low';
 export type SeasonId = 'spring' | 'summer' | 'autumn' | 'winter';
 export type VisualEngineMode = '3d-ac' | 'cinema-d';
 
+function detectSharedWorkId(): string | null {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const work = (params.get('work') || '').trim();
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(work)
+    ? work
+    : null;
+}
+
 function detectInitialVisualEngine(): VisualEngineMode {
   if (typeof window === 'undefined') return 'cinema-d';
   const params = new URLSearchParams(window.location.search);
@@ -63,6 +72,10 @@ interface JourneyState {
   activeLab: LabModalId;
   memoryDrawerOpen: boolean;
   sourceModalOpen: boolean;
+  communityModalOpen: boolean;
+  communityInitialTab: 'guestbook' | 'gallery';
+  sharedWorkIdFromUrl: string | null;
+  totalHomecomings: number | null;
   isTransitioning: boolean;
   narrativeCollapsed: boolean;
   seasonGalleryCollapsed: boolean;
@@ -104,6 +117,11 @@ interface JourneyState {
   setActiveLab: (lab: LabModalId) => void;
   setMemoryDrawerOpen: (open: boolean) => void;
   setSourceModalOpen: (open: boolean) => void;
+  openCommunityModal: (tab?: 'guestbook' | 'gallery') => void;
+  closeCommunityModal: () => void;
+  setSharedWorkIdFromUrl: (id: string | null) => void;
+  setTotalHomecomings: (count: number | null) => void;
+  showToast: (message: string) => void;
   setNarrativeCollapsed: (collapsed: boolean) => void;
   setSeasonGalleryCollapsed: (collapsed: boolean) => void;
   toggleImmersiveView: () => void;
@@ -149,6 +167,10 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
   activeLab: null,
   memoryDrawerOpen: false,
   sourceModalOpen: false,
+  communityModalOpen: false,
+  communityInitialTab: 'guestbook',
+  sharedWorkIdFromUrl: detectSharedWorkId(),
+  totalHomecomings: null,
   isTransitioning: false,
   narrativeCollapsed: false,
   seasonGalleryCollapsed: false,
@@ -210,6 +232,18 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
   setActiveLab: (lab) => set({ activeLab: lab }),
   setMemoryDrawerOpen: (open) => set({ memoryDrawerOpen: open }),
   setSourceModalOpen: (open) => set({ sourceModalOpen: open }),
+  openCommunityModal: (tab = 'guestbook') =>
+    set({
+      communityModalOpen: true,
+      communityInitialTab: tab,
+      memoryDrawerOpen: false,
+      sourceModalOpen: false,
+      activeLab: null,
+    }),
+  closeCommunityModal: () => set({ communityModalOpen: false }),
+  setSharedWorkIdFromUrl: (id) => set({ sharedWorkIdFromUrl: id }),
+  setTotalHomecomings: (count) => set({ totalHomecomings: count }),
+  showToast: (message) => set({ lastCollectedToast: message }),
   setNarrativeCollapsed: (collapsed) => set({ narrativeCollapsed: collapsed }),
   setSeasonGalleryCollapsed: (collapsed) => set({ seasonGalleryCollapsed: collapsed }),
   toggleImmersiveView: () => {

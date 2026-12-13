@@ -13,6 +13,7 @@ export default defineConfig({
           'vendor-three': ['three', '@react-three/fiber', '@react-three/drei'],
           'vendor-motion': ['framer-motion'],
           'vendor-map': ['maplibre-gl'],
+          'vendor-cloudbase': ['@cloudbase/js-sdk'],
         },
       },
     },

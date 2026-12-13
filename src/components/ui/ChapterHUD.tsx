@@ -10,6 +10,7 @@ import {
   Film,
   Layers,
   Map,
+  MessageSquareHeart,
 } from 'lucide-react';
 import { SCENES, SCENE_MAP } from '../../data/scenes';
 import { QualityTier, VisualEngineMode, useJourneyStore } from '../../store/useJourneyStore';
@@ -38,6 +39,8 @@ export const ChapterHUD: React.FC = () => {
   const memories = useJourneyStore((s) => s.memories);
   const setMemoryDrawerOpen = useJourneyStore((s) => s.setMemoryDrawerOpen);
   const setSourceModalOpen = useJourneyStore((s) => s.setSourceModalOpen);
+  const openCommunityModal = useJourneyStore((s) => s.openCommunityModal);
+  const totalHomecomings = useJourneyStore((s) => s.totalHomecomings);
   const setActiveLab = useJourneyStore((s) => s.setActiveLab);
   const quality = useJourneyStore((s) => s.quality);
   const setQuality = useJourneyStore((s) => s.setQuality);
@@ -150,6 +153,20 @@ export const ChapterHUD: React.FC = () => {
           >
             <Map size={14} />
             <span className="desktop-only">时空地图</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-editorial"
+            style={{ padding: '7px 11px', fontSize: 12, borderColor: 'rgba(217, 180, 126, 0.36)' }}
+            onClick={() => openCommunityModal('guestbook')}
+            title="进入山河留墨墙与云端非遗作品画廊"
+          >
+            <MessageSquareHeart size={14} color="#E8C178" />
+            <span className="desktop-only">山河留墨</span>
+            {totalHomecomings !== null && (
+              <span style={{ color: '#E8C178', fontWeight: 600 }}>{totalHomecomings}</span>
+            )}
           </button>
 
           <button

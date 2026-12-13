@@ -1,7 +1,7 @@
 {
   "name": "longhui-hometown",
   "private": true,
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "LONGHUI · 山河有故人 — 湖南省邵阳市隆回县沉浸式数字文化艺术作品",
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@cloudbase/js-sdk": "^3.11.3",
     "@react-three/drei": "^9.120.4",
     "@react-three/fiber": "^8.17.10",
     "framer-motion": "^11.15.0",

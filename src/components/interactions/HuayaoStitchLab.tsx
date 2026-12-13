@@ -352,6 +352,7 @@ export const HuayaoStitchLab: React.FC<{ onClose: () => void }> = ({ onClose }) 
             >
               <canvas
                 ref={canvasRef}
+                className="touch-canvas"
                 width={560}
                 height={560}
                 style={{ width: '100%', height: '100%', display: 'block' }}

@@ -79,7 +79,7 @@ const CINEMA_CAMERA_ANCHOR: CameraAnchor = {
 };
 
 function CameraAndAtmosphereRig() {
-  const { camera, scene } = useThree();
+  const { camera, scene, size } = useThree();
   const activeScene = useJourneyStore((s) => s.activeScene);
   const visualEngine = useJourneyStore((s) => s.visualEngine);
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
@@ -99,14 +99,28 @@ function CameraAndAtmosphereRig() {
     const anchor = isCinemaMode ? CINEMA_CAMERA_ANCHOR : CAMERA_ANCHORS[activeScene];
     const meta = SCENE_MAP[activeScene];
 
+    // 竖屏手机自适应视野与机位后撤，避免三维山峰、织锦与古籍在窄屏被左右裁切
+    const aspect = size.width / Math.max(1, size.height);
+    const isPortrait = aspect < 0.86;
+    const portraitZBoost = isPortrait ? (isCinemaMode ? 1.15 : 3.2) : 0;
+    const portraitYShift = isPortrait ? (isCinemaMode ? -0.15 : 0.45) : 0;
+
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const desiredFov = isPortrait ? (isCinemaMode ? 50 : 58) : 46;
+      if (Math.abs(camera.fov - desiredFov) > 0.1) {
+        camera.fov = THREE.MathUtils.lerp(camera.fov, desiredFov, Math.min(1, dt * 6));
+        camera.updateProjectionMatrix();
+      }
+    }
+
     const parallaxFactor = reducedMotion ? 0.1 : 1.0;
     const px = pointerNdcRef.x * (isCinemaMode ? 0.48 : 1.15) * parallaxFactor;
     const py = pointerNdcRef.y * (isCinemaMode ? 0.28 : 0.58) * parallaxFactor;
 
     targetPos.set(
       anchor.pos[0] + anchor.zoomPush[0] * depth + px,
-      anchor.pos[1] + anchor.zoomPush[1] * depth + py,
-      anchor.pos[2] + anchor.zoomPush[2] * depth,
+      anchor.pos[1] + anchor.zoomPush[1] * depth + py + portraitYShift,
+      anchor.pos[2] + anchor.zoomPush[2] * depth + portraitZBoost,
     );
 
     targetLook.set(

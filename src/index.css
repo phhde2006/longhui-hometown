@@ -24,6 +24,10 @@
   /* 统一动效缓动 */
   --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-ink: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* 移动端安全区 */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 *,
@@ -326,4 +330,35 @@ html.perf-lite .ink-panel {
 html.perf-lite .xuan-grain-overlay {
   mix-blend-mode: normal;
   opacity: 0.03;
+}
+
+/* 手机端专属触控画布、横滑胶囊与 App 级底栏 */
+.touch-canvas {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.mobile-scroll-x {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-bottom-sheet {
+  background: linear-gradient(180deg, rgba(16, 20, 22, 0.94) 0%, rgba(11, 14, 16, 0.98) 100%);
+  border-top: 1px solid rgba(233, 225, 208, 0.2);
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.55);
+}
+
+.mobile-tab-bar {
+  background: rgba(11, 14, 16, 0.96);
+  border-top: 1px solid rgba(233, 225, 208, 0.14);
+  padding-bottom: var(--safe-bottom);
 }

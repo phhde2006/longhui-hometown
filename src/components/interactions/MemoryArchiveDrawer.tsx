@@ -1,6 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Download, Sparkles, Trash2, X } from 'lucide-react';
+import { Check, Download, Share2, Sparkles, Trash2, X } from 'lucide-react';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { MemoryItem } from '../../data/types';
+import {
+  SharedArtworkKind,
+  buildArtworkShareUrl,
+  isCommunityCloudReady,
+  publishSharedArtwork,
+} from '../../services/communityService';
 
 export const MemoryArchiveDrawer: React.FC = () => {
   const open = useJourneyStore((s) => s.memoryDrawerOpen);
@@ -9,11 +16,49 @@ export const MemoryArchiveDrawer: React.FC = () => {
   const removeMemory = useJourneyStore((s) => s.removeMemory);
   const clearMemories = useJourneyStore((s) => s.clearMemories);
   const addMemory = useJourneyStore((s) => s.addMemory);
+  const showToast = useJourneyStore((s) => s.showToast);
 
   const [travelerName, setTravelerName] = useState('归乡人');
   const [personalNote, setPersonalNote] = useState('雪峰云雾散开处，记得花瑶红、滩头墨与灶头暖火。');
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const [sharedIds, setSharedIds] = useState<Record<string, string>>({});
   const posterCanvasRef = useRef<HTMLCanvasElement>(null);
+
+  const handleShareToCloud = async (item: MemoryItem) => {
+    if (!item.previewDataUrl) return;
+    if (!isCommunityCloudReady()) {
+      showToast('云端服务暂未启用，请先下载图片分享');
+      return;
+    }
+    setSharingId(item.id);
+    try {
+      const kind: SharedArtworkKind =
+        item.type === 'stitch' || item.type === 'print' || item.type === 'sound'
+          ? item.type
+          : 'memory';
+      const created = await publishSharedArtwork({
+        kind,
+        title: item.title,
+        creatorName: travelerName || '隆回故人',
+        region: item.region,
+        note: item.note,
+        imageDataUrl: item.previewDataUrl,
+      });
+      const shareUrl = buildArtworkShareUrl(created.id);
+      setSharedIds((prev) => ({ ...prev, [item.id]: shareUrl }));
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        showToast('已上架云画廊并复制专属分享链接，快发给朋友吧');
+      } catch {
+        showToast('已上架非遗云画廊，可前往「山河留墨」查看并分享');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '云端分享失败，请稍后再试');
+    } finally {
+      setSharingId(null);
+    }
+  };
 
   // 生成 1080×1920 高清宣纸数字故乡记忆海报
   const renderPoster = useCallback(async () => {
@@ -368,6 +413,26 @@ export const MemoryArchiveDrawer: React.FC = () => {
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--mist)' }}>{m.region} · {m.collectedAt}</div>
                   <div style={{ fontSize: 11, color: 'var(--xuan-dim)', lineHeight: 1.5 }}>{m.note}</div>
+                  {m.previewDataUrl && (
+                    <button
+                      type="button"
+                      className="btn-editorial"
+                      disabled={sharingId === m.id}
+                      onClick={() => void handleShareToCloud(m)}
+                      style={{ marginTop: 4, fontSize: 11, padding: '5px 8px', justifyContent: 'center' }}
+                    >
+                      {sharedIds[m.id] ? (
+                        <>
+                          <Check size={12} color="#7FB069" /> 已分享 · 再复制链接
+                        </>
+                      ) : (
+                        <>
+                          <Share2 size={12} color="#E8C178" />{' '}
+                          {sharingId === m.id ? '正在上传云画廊…' : '云端分享生成链接'}
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -444,6 +509,9 @@ export const MemoryArchiveDrawer: React.FC = () => {
               <button type="button" className="btn-cinnabar" onClick={handleDownloadPoster}>
                 <Download size={15} /> 下载高清宣纸记忆海报（1080×1920 PNG）
               </button>
+              <div style={{ fontSize: 11, color: 'var(--mist)', textAlign: 'center' }}>
+                手机 / 微信内置浏览器若无法自动下载，直接长按上方海报图片即可保存至相册
+              </div>
             </div>
           )}
         </div>

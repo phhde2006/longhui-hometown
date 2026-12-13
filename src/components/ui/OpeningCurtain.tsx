@@ -8,6 +8,7 @@ export const OpeningCurtain: React.FC = () => {
   const enterWorld = useJourneyStore((s) => s.enterWorld);
   const setIsMuted = useJourneyStore((s) => s.setIsMuted);
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
+  const totalHomecomings = useJourneyStore((s) => s.totalHomecomings);
 
   const handleEnter = (enableSound: boolean) => {
     // iOS 13+ 必须在用户点击手势内主动请求陀螺仪权限，移动端视差才能生效
@@ -174,7 +175,8 @@ export const OpeningCurtain: React.FC = () => {
               letterSpacing: '0.12em',
             }}
           >
-            首页默认静音 · 滚轮推进山雾 · 支持键盘方向键与触屏漫游
+            首页默认静音 · 滚轮 / 滑屏漫游
+            {totalHomecomings !== null ? ` · 已有 ${totalHomecomings} 次故人归乡` : ''}
           </motion.div>
         </motion.div>
       )}

@@ -427,6 +427,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
             >
               <canvas
                 ref={canvasRef}
+                className="touch-canvas"
                 width={600}
                 height={800}
                 style={{ width: '100%', height: '100%', display: 'block' }}

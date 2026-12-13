@@ -21,6 +21,7 @@ import {
 } from '../../shaders/foliageCardShader';
 import { createCrossedCardGeometry, getGlowOrbTexture } from '../../utils/proceduralTextures';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { useMobileViewport } from '../../hooks/useMobileViewport';
 import { SceneId } from '../../data/types';
 import { getRiverCenterU, sampleCloudLonghuiWorld } from '../../utils/terrainHeight';
 
@@ -129,6 +130,7 @@ function createMeanderingRiverGeometry(): THREE.BufferGeometry {
 
 export const Scene01CloudLonghui: React.FC = () => {
   const quality = useJourneyStore((s) => s.quality);
+  const { isMobile } = useMobileViewport();
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
   const setActiveScene = useJourneyStore((s) => s.setActiveScene);
   const hasEnteredWorld = useJourneyStore((s) => s.hasEnteredWorld);
@@ -707,8 +709,9 @@ export const Scene01CloudLonghui: React.FC = () => {
         />
       </points>
 
-      {/* 5 处精准贴合山峰之巅的可点击文化路标 */}
+      {/* 5 处精准贴合山峰之巅的可点击文化路标（手机端改由底部横滑胶囊导览，消除窄屏碰撞遮挡） */}
       {hasEnteredWorld &&
+        !isMobile &&
         peakPins.map((pin) => (
           <group key={pin.id} position={pin.pos}>
             <mesh position={[0, -0.58, 0]}>

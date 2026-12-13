@@ -2,11 +2,13 @@ import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useR
 import { AnimatePresence, motion } from 'framer-motion';
 import { useJourneyStore } from './store/useJourneyStore';
 import { setPointerNdcFast } from './store/pointerRef';
+import { useMobileViewport } from './hooks/useMobileViewport';
 import { SCENE_MAP } from './data/scenes';
 import { soundEngine } from './audio/SoundEngine';
 import { OpeningCurtain } from './components/ui/OpeningCurtain';
 import { ChapterHUD } from './components/ui/ChapterHUD';
 import { SceneOverlayNarratives } from './components/ui/SceneOverlayNarratives';
+import { MobileShellHUD } from './components/mobile/MobileShellHUD';
 import { SourceArchiveModal } from './components/ui/SourceArchiveModal';
 import { WebGLFallbackView } from './components/ui/WebGLFallbackView';
 
@@ -33,6 +35,11 @@ const MemoryArchiveDrawer = lazy(() =>
 const LonghuiSpaceTimeMap = lazy(() =>
   import('./components/interactions/LonghuiSpaceTimeMap').then((m) => ({
     default: m.LonghuiSpaceTimeMap,
+  })),
+);
+const CloudCommunityModal = lazy(() =>
+  import('./components/interactions/CloudCommunityModal').then((m) => ({
+    default: m.CloudCommunityModal,
   })),
 );
 
@@ -93,7 +100,12 @@ export function App() {
   const setMemoryDrawerOpen = useJourneyStore((s) => s.setMemoryDrawerOpen);
   const sourceModalOpen = useJourneyStore((s) => s.sourceModalOpen);
   const setSourceModalOpen = useJourneyStore((s) => s.setSourceModalOpen);
+  const communityModalOpen = useJourneyStore((s) => s.communityModalOpen);
+  const closeCommunityModal = useJourneyStore((s) => s.closeCommunityModal);
+  const sharedWorkIdFromUrl = useJourneyStore((s) => s.sharedWorkIdFromUrl);
+  const setTotalHomecomings = useJourneyStore((s) => s.setTotalHomecomings);
   const isTransitioning = useJourneyStore((s) => s.isTransitioning);
+  const { isMobile } = useMobileViewport();
 
   const isMuted = useJourneyStore((s) => s.isMuted);
   const masterVolume = useJourneyStore((s) => s.masterVolume);
@@ -147,6 +159,24 @@ export function App() {
       document.documentElement.classList.remove('perf-lite');
     };
   }, [quality]);
+
+  // 2.6 空闲静默同步云端归乡人次（动态懒加载 CloudBase SDK，零首屏阻塞）
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./services/communityService')
+        .then(async (svc) => {
+          if (!svc.isCommunityCloudReady()) return;
+          await svc.recordHomecomingVisit('远方故人').catch(() => null);
+          const rows = await svc.fetchHomecomingStats();
+          const sum = rows.reduce((acc, r) => acc + (r.visit_count || 0), 0);
+          if (sum > 0) setTotalHomecomings(sum);
+        })
+        .catch(() => {
+          // 离线或受限网络静默降级，不影响主站体验
+        });
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [setTotalHomecomings]);
 
   // 3. 监听页面可见性（离开后台自动暂停渲染与声音，防止 GPU/内存泄漏）与系统减动效偏好
   useEffect(() => {
@@ -213,7 +243,8 @@ export function App() {
         !state.hasEnteredWorld ||
         state.activeLab !== null ||
         state.memoryDrawerOpen ||
-        state.sourceModalOpen
+        state.sourceModalOpen ||
+        state.communityModalOpen
       ) {
         return;
       }
@@ -263,11 +294,18 @@ export function App() {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (state.activeLab) setActiveLab(null);
+        else if (state.communityModalOpen) closeCommunityModal();
         else if (state.memoryDrawerOpen) setMemoryDrawerOpen(false);
         else if (state.sourceModalOpen) setSourceModalOpen(false);
         return;
       }
-      if (!state.hasEnteredWorld || state.activeLab || state.memoryDrawerOpen || state.sourceModalOpen) {
+      if (
+        !state.hasEnteredWorld ||
+        state.activeLab ||
+        state.memoryDrawerOpen ||
+        state.sourceModalOpen ||
+        state.communityModalOpen
+      ) {
         return;
       }
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown') {
@@ -299,7 +337,8 @@ export function App() {
         !state.hasEnteredWorld ||
         state.activeLab !== null ||
         state.memoryDrawerOpen ||
-        state.sourceModalOpen
+        state.sourceModalOpen ||
+        state.communityModalOpen
       ) {
         return;
       }
@@ -325,7 +364,7 @@ export function App() {
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
     };
-  }, [adjustSceneDepth, setActiveLab, setMemoryDrawerOpen, setSourceModalOpen, setWeiyuanPageIndex, stepScene, toggleImmersiveView]);
+  }, [adjustSceneDepth, closeCommunityModal, setActiveLab, setMemoryDrawerOpen, setSourceModalOpen, setWeiyuanPageIndex, stepScene, toggleImmersiveView]);
 
   // 6. 自动隐藏收藏提示 Toast
   useEffect(() => {
@@ -335,7 +374,7 @@ export function App() {
   }, [lastCollectedToast, clearToast]);
 
   return (
-    <main style={{ width: '100vw', height: '100vh', position: 'relative', overflow: 'hidden' }}>
+    <main style={{ width: '100vw', height: '100dvh', minHeight: '100vh', position: 'relative', overflow: 'hidden' }}>
       {/* 全局三维连续空间舞台（带 WebGL 异常降级保护） */}
       {webglFallback ? (
         <WebGLFallbackView />
@@ -374,21 +413,25 @@ export function App() {
       {/* 电影开场帷幕 */}
       <OpeningCurtain />
 
-      {/* 进入数字故乡后的极简章节 HUD 与叙事界面 */}
-      {hasEnteredWorld && (
-        <>
-          <ChapterHUD />
-          <SceneOverlayNarratives />
-        </>
-      )}
+      {/* 进入数字故乡后的双端自适应界面：桌面保留电影宽屏 HUD，手机自动切入竖屏专属 App 壳层 */}
+      {hasEnteredWorld &&
+        (isMobile ? (
+          <MobileShellHUD />
+        ) : (
+          <>
+            <ChapterHUD />
+            <SceneOverlayNarratives />
+          </>
+        ))}
 
-      {/* 五大按需加载原创交互实验室 */}
+      {/* 五大按需加载原创交互实验室 + CloudBase 全栈山河留墨与云画廊 */}
       <Suspense fallback={<StageLoadingVeil label="正在展开文化交互工坊…" />}>
         {activeLab === 'stitch' && <HuayaoStitchLab onClose={() => setActiveLab(null)} />}
         {activeLab === 'print' && <TantouPrintPress onClose={() => setActiveLab(null)} />}
         {activeLab === 'sound' && <ValleySoundLab onClose={() => setActiveLab(null)} />}
         {activeLab === 'map' && <LonghuiSpaceTimeMap onClose={() => setActiveLab(null)} />}
         {memoryDrawerOpen && <MemoryArchiveDrawer />}
+        {(communityModalOpen || sharedWorkIdFromUrl) && <CloudCommunityModal />}
       </Suspense>
 
       {/* 文化资料核实出处弹窗 */}

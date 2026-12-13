@@ -13,6 +13,7 @@ import {
 import { getGlowOrbTexture } from '../../utils/proceduralTextures';
 import { useJourneyStore } from '../../store/useJourneyStore';
 import { pointerNdcRef } from '../../store/pointerRef';
+import { useMobileViewport } from '../../hooks/useMobileViewport';
 import { SceneId } from '../../data/types';
 
 /**
@@ -82,6 +83,7 @@ function mulberry32(seed: number) {
 export const Scene01DepthCinema: React.FC = () => {
   const { viewport } = useThree();
   const quality = useJourneyStore((s) => s.quality);
+  const { isMobile } = useMobileViewport();
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
   const hasEnteredWorld = useJourneyStore((s) => s.hasEnteredWorld);
   const setActiveScene = useJourneyStore((s) => s.setActiveScene);
@@ -277,8 +279,9 @@ export const Scene01DepthCinema: React.FC = () => {
         />
       </points>
 
-      {/* 5 处精准空间纵深可点击文化地标 */}
+      {/* 5 处精准空间纵深可点击文化地标（手机端改由底部横滑胶囊导览，杜绝遮挡） */}
       {hasEnteredWorld &&
+        !isMobile &&
         CINEMA_PINS.map((pin) => (
           <group key={pin.id} position={pin.pos}>
             <mesh position={[0, -0.35, 0]}>
