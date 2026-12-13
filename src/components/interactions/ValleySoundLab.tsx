@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { SOUND_PRESETS } from '../../data/soundscapes';
 import { soundEngine } from '../../audio/SoundEngine';
+import { createMemoryThumbnail } from '../../utils/canvasThumbnail';
 import { useJourneyStore } from '../../store/useJourneyStore';
 
 export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -223,7 +224,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
         ? '通过麦克风留存一段在雪峰山数字峡谷激荡的声纹回响。'
         : '经立体声山谷脉冲响应混响与 FFT 频谱定格的隆回声景视觉图谱。',
       accentColor: '#588C7E',
-      previewDataUrl: canvas.toDataURL('image/png'),
+      previewDataUrl: createMemoryThumbnail(canvas),
       isDigitalCreation: true,
     });
   };

@@ -3,6 +3,7 @@ import { BookmarkPlus, Download, Eye, Layers, RotateCcw, Stamp, X } from 'lucide
 import { TANTOU_PIGMENTS, TANTOU_PLATES, TantouPlateSpec } from '../../data/tantouPrints';
 import { useJourneyStore } from '../../store/useJourneyStore';
 import { soundEngine } from '../../audio/SoundEngine';
+import { createMemoryThumbnail } from '../../utils/canvasThumbnail';
 import {
   loadAndSeparateTantouPlate,
   SeparatedWoodblockPlate,
@@ -318,7 +319,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
     const canvas = canvasRef.current;
     if (!canvas) return;
     renderPressCanvas(true);
-    const preview = canvas.toDataURL('image/png');
+    const preview = createMemoryThumbnail(canvas);
     renderPressCanvas(false);
     addMemory({
       type: 'print',

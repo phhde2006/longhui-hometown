@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useJourneyStore } from './store/useJourneyStore';
+import { setPointerNdcFast } from './store/pointerRef';
 import { SCENE_MAP } from './data/scenes';
 import { soundEngine } from './audio/SoundEngine';
 import { OpeningCurtain } from './components/ui/OpeningCurtain';
@@ -103,7 +104,7 @@ export function App() {
   const webglFallback = useJourneyStore((s) => s.webglFallback);
   const setWebglFallback = useJourneyStore((s) => s.setWebglFallback);
   const setReducedMotion = useJourneyStore((s) => s.setReducedMotion);
-  const setPointerNdc = useJourneyStore((s) => s.setPointerNdc);
+  const quality = useJourneyStore((s) => s.quality);
   const adjustSceneDepth = useJourneyStore((s) => s.adjustSceneDepth);
   const stepScene = useJourneyStore((s) => s.stepScene);
   const setWeiyuanPageIndex = useJourneyStore((s) => s.setWeiyuanPageIndex);
@@ -133,6 +134,20 @@ export function App() {
     document.documentElement.style.setProperty('--scene-secondary', meta.secondaryColor);
   }, [activeScene]);
 
+  // 2.5 移动端与低画质省电样式标记（自动关闭高频 backdrop-filter 与全屏混合模式）
+  useEffect(() => {
+    const syncPerfLite = () => {
+      const lite = quality === 'low' || window.innerWidth < 768;
+      document.documentElement.classList.toggle('perf-lite', lite);
+    };
+    syncPerfLite();
+    window.addEventListener('resize', syncPerfLite, { passive: true });
+    return () => {
+      window.removeEventListener('resize', syncPerfLite);
+      document.documentElement.classList.remove('perf-lite');
+    };
+  }, [quality]);
+
   // 3. 监听页面可见性（离开后台自动暂停渲染与声音，防止 GPU/内存泄漏）与系统减动效偏好
   useEffect(() => {
     const onVisibility = () => {
@@ -149,19 +164,37 @@ export function App() {
     };
   }, [setPageVisible, setReducedMotion]);
 
-  // 4. 鼠标视差、触屏模拟视差、移动端陀螺仪视差
+  // 4. 鼠标视差、触屏模拟视差、移动端陀螺仪视差（直接写入非响应式引用，零 React 重渲染）
   useEffect(() => {
+    let rafPending = false;
+    let nextX = 0;
+    let nextY = 0;
+
+    const flushPointer = () => {
+      rafPending = false;
+      setPointerNdcFast(nextX, nextY);
+    };
+
+    const schedulePointer = (nx: number, ny: number) => {
+      nextX = nx;
+      nextY = ny;
+      if (!rafPending) {
+        rafPending = true;
+        window.requestAnimationFrame(flushPointer);
+      }
+    };
+
     const onPointerMove = (e: PointerEvent) => {
       const nx = (e.clientX / window.innerWidth) * 2 - 1;
       const ny = -(e.clientY / window.innerHeight) * 2 + 1;
-      setPointerNdc(nx, ny);
+      schedulePointer(nx, ny);
     };
 
     const onOrientation = (e: DeviceOrientationEvent) => {
       if (e.gamma === null || e.beta === null) return;
       const nx = Math.max(-1, Math.min(1, e.gamma / 30));
       const ny = Math.max(-1, Math.min(1, (e.beta - 45) / 30));
-      setPointerNdc(nx, ny);
+      schedulePointer(nx, ny);
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
@@ -170,7 +203,7 @@ export function App() {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('deviceorientation', onOrientation);
     };
-  }, [setPointerNdc]);
+  }, []);
 
   // 5. 滚轮镜头景深推进 + 章节自然衔接 + 键盘快捷控制
   useEffect(() => {
@@ -246,11 +279,51 @@ export function App() {
       }
     };
 
+    let touchStartY = 0;
+    let touchStartX = 0;
+    let touchInScrollBox = false;
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const targetEl = e.target as HTMLElement | null;
+      const scrollBox = targetEl?.closest('.custom-scroll') as HTMLElement | null;
+      touchInScrollBox = Boolean(scrollBox && scrollBox.scrollHeight > scrollBox.clientHeight + 4);
+      touchStartY = e.touches[0].clientY;
+      touchStartX = e.touches[0].clientX;
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (touchInScrollBox || e.changedTouches.length !== 1) return;
+      const state = useJourneyStore.getState();
+      if (
+        !state.hasEnteredWorld ||
+        state.activeLab !== null ||
+        state.memoryDrawerOpen ||
+        state.sourceModalOpen
+      ) {
+        return;
+      }
+      const dy = touchStartY - e.changedTouches[0].clientY;
+      const dx = touchStartX - e.changedTouches[0].clientX;
+      // 仅响应明确纵向滑动（超过 52px 且纵向位移大于横向位移）
+      if (Math.abs(dy) < 52 || Math.abs(dy) < Math.abs(dx) * 1.2) return;
+      const dir = dy > 0 ? 1 : -1;
+      const now = performance.now();
+      if (now - wheelSwitchCooldownRef.current > 650) {
+        wheelSwitchCooldownRef.current = now;
+        stepScene(dir);
+      }
+    };
+
     window.addEventListener('wheel', onWheel, { passive: true });
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
     return () => {
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onTouchEnd);
     };
   }, [adjustSceneDepth, setActiveLab, setMemoryDrawerOpen, setSourceModalOpen, setWeiyuanPageIndex, stepScene, toggleImmersiveView]);
 

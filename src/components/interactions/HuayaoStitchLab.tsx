@@ -3,6 +3,7 @@ import { Download, BookmarkPlus, RotateCcw, Sparkles, X, Grid, Undo2 } from 'luc
 import { HUAYAO_CLOTHS, HUAYAO_MOTIFS, HUAYAO_THREADS } from '../../data/huayaoMotifs';
 import { useJourneyStore } from '../../store/useJourneyStore';
 import { soundEngine } from '../../audio/SoundEngine';
+import { createMemoryThumbnail } from '../../utils/canvasThumbnail';
 
 type StitchStyle = 'cross' | 'dash' | 'star';
 type SymmetryMode = 'quad' | 'mirror-x' | 'free';
@@ -277,7 +278,7 @@ export const HuayaoStitchLab: React.FC<{ onClose: () => void }> = ({ onClose }) 
     const canvas = canvasRef.current;
     if (!canvas) return;
     drawCanvas(false);
-    const preview = canvas.toDataURL('image/png');
+    const preview = createMemoryThumbnail(canvas);
     addMemory({
       type: 'stitch',
       typeLabel: '花瑶数字挑花',

@@ -1,7 +1,10 @@
 # LONGHUI · 山河有故人 — 项目汇报文件
 
 > 维护路径：`longhui-hometown/PROJECT_REPORT.md`  
-> 最近更新：2026-12-11（v3.0.1 默认启用航拍景深画卷 D 版，保留 A+C 实时 3D 一键切换）  
+> 最近更新：2026-12-13（v3.1.0 完成首屏减负、高频重渲染消除、收藏缩略图压缩与移动端交互性能深度优化，已通过双端实测）  
+> 国内免梯子体验地址（腾讯云上海 CloudBase）：https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/  
+> 海外高速体验地址（腾讯云 EdgeOne Makers）：https://longhui-hometown.edgeone.dev/  
+> GitHub 仓库：https://github.com/phhde2006/longhui-hometown  
 > 项目定位：湖南省邵阳市隆回县沉浸式三维数字文化艺术网站
 
 ---
@@ -54,6 +57,10 @@ flowchart TD
 | `src/shaders/*.ts`（共 9 份） | 新增 `foliageCardShader.ts`（交叉立体植被风摆与雾融）、`depthParallaxShader.ts`（2.5D/3D 深度置换视差），全面升级 `waterRippleShader.ts`（4 波法线 + Schlick 菲涅尔反射 + 碎金波光与远端渐隐） |
 | `src/components/three/Scene01~06*.tsx` + `Scene01/06DepthCinema.tsx` + `CinematicPostFX.tsx` | 路线 A+C 独立重构 `Scene01CloudLonghui` 与 `Scene06HumanLonghui`（交叉透明生态林海花海、PBR 民居、柔边粒子、远山轮廓与冬夜临水观火台）；路线 D 独立新建 `Scene01DepthCinema` 与 `Scene06DepthCinema`；新增原生 Three.js 轻量化 `CinematicPostFX` 选择性 UnrealBloom 后处理 |
 | `src/components/interactions/*.tsx`（共 5 份） | 数字挑花实验室、五版高清分色滩头印刷机、支持本地真声导入的山谷声音实验室、我的隆回记忆海报抽屉、穿越隆回时空地图 |
+| `docs/FRONTEND_OPTIMIZATION.md` | 前端优化建议文档：按优先级列出性能、国内可用性、移动端体验、缓存与工程规范问题，附代码位置、修改方案与落地顺序 |
+| `src/store/pointerRef.ts` | 脱离 React 订阅的模块级指针/陀螺仪 NDC 坐标缓存，消除高频鼠标移动触发的组件重渲染与对象分配 |
+| `src/utils/canvasThumbnail.ts` | 将高分辨率作品画布等比缩放并编码为轻量 WebP/JPEG 缩略图（~15–65 KB），彻底避免 localStorage 5MB 配额溢出 |
+| `src/components/interactions/maplibre-theme.css` | 独立拆分的 MapLibre GL 样式表与墨韵弹窗覆写，仅在打开「时空地图」时按需加载，首屏 CSS 缩减 92.8% |
 | `src/components/ui/*.tsx`（共 6 份） | 电影开场帷幕、极简边缘 HUD、声音控制台、章节叙事浮层（含 SCENE 03 版目直切与 SCENE 06 桌面/移动响应式「隆回四季风物志」画卷）、考据出处档案弹窗、水墨降级视图 |
 
 ---
@@ -86,6 +93,9 @@ flowchart TD
 | TC-07 | 移动端 `390×844` 适配与零错误基线 | 窄屏视口实测 SCENE 01/06 与印刷机 | **通过**（四季按钮 2×2 不折行、高清风物图嵌合卡内无溢出，全程 0 控制台报错、50/50 网络请求 200） |
 | TC-08 | 叙事浮层/四季画卷主动收起与 `H` 键纯净赏景 | 桌面 `1440×900` 实测左卡收起/重展、右上纯净赏景、`H` 键切屏与画卷独立收起 | **通过**（所有浮层可独立或一键收起为极简胶囊，无遮挡观赏 3D 场景，全程 0 控制台报错） |
 | TC-09 | SCENE 01 & 06 双独立引擎（A+C 实时 3D ⇄ D 航拍景深）与精修复测 | 桌面 `1440×900` + 移动 `390×844` 全流程截屏对比与 URL `?view=` 直达测试 | **通过**（12 张新增 `.webp` 全 HTTP 200；A+C 彻底消灭圆锥树/方形粒子并接入远山暮霞与柔光霞晕；D 版宽银幕深度曲面满屏无黑边；移动端流式双行顶栏零重叠零遮挡；0 控制台报错） |
+| TC-10 | EdgeOne Makers 公网 HTTPS 线上实测 | 实机访问 `https://longhui-hometown.edgeone.dev/` | **通过**（HTTP 200，首屏片头与 SCENE 01 航拍景深画卷、峰顶地标与全章导航均完整渲染，0 控制台错误与 0 静态资源 404） |
+| TC-11 | 腾讯云中国站上海 CloudBase 国内公网双端实测 | 桌面 `1440×900` + 移动 `390×844` 实机访问 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/` | **通过**（HTTP 200，全部 39 个静态构建文件与 50/50 网络请求 100% 成功；首屏航拍景深画卷、切换 3D 精模 `?view=3d`、滩头年画印刷机 4 套版目与人间隆回四季画卷均正常渲染；0 控制台报错、0 资源 404；移动端顶栏与模式切换器无遮挡） |
+| TC-12 | v3.1.0 前端性能优化双端验收 | `npm run typecheck && npm run build` + 本地 `http://127.0.0.1:4178/` 桌面 `1440×900` & 移动 `390×844` 实测 | **通过**（首屏 CSS `70.65 KB → 5.07 KB`、首屏 `WorldStage` `133.68 KB → 24.28 KB`；0 Google Fonts 请求、0 控制台错误、38/38 请求 200 OK；MapLibre CSS 按需加载正常；五版滩头年画收藏缩略图压缩为 `data:image/webp` 约 64 KB；移动端 `html.perf-lite` 自动生效） |
 
 ---
 
@@ -103,7 +113,10 @@ flowchart TD
 
 | 日期 | 版本 | 改动内容 | 涉及文件 | 改动原因 |
 | --- | --- | --- | --- | --- |
-| 2026-12-11 | v3.0.1 | 将 SCENE 01（云上隆回）与 SCENE 06（人间隆回）的默认初始视觉模式切换为「航拍景深画卷（路线 D，`cinema-d`）」，同时完整保留顶部双引擎一键切换器与 `?view=3d` 实时 3D 造境直达入口 | `src/store/useJourneyStore.ts`, `PROJECT_REPORT.md` | 按用户最终审定偏好，首页与终章默认呈现电影级航拍景深画卷 |
+| 2026-12-13 | v3.1.0 | 落地前端优化建议 P0/P1 核心项与部分 P2 清理：① 移除 `index.html` 阻塞式 Google Fonts 外链并强化系统中文衬线/无衬线字体栈；② 将 MapLibre 样式（65.88 KB）拆入 `maplibre-theme.css` 按需加载，首屏 CSS 降至 5.07 KB；③ 删除未使用依赖 `gsap` 并将 6 大三维场景改为 `React.lazy` 按需分包；④ 新建 `pointerRef.ts` 配合 rAF 合并消除鼠标/陀螺仪高频 React 重渲染，拆分 `ChapterHUD` 独立进度条；⑤ 新建 `canvasThumbnail.ts` 将三大实验室收藏缩略图压至 WebP 轻量版并补齐 `localStorage` 满额提示；⑥ 增加 iOS 13+ 陀螺仪权限请求与移动端纵向滑屏切章、移动端/低画质 `.perf-lite` 去 `backdrop-filter`、Bloom 仅限桌面高画质且半分辨率渲染；⑦ 独立拆解 `Scene01/06` 的 `dispose()` 依赖数组，并将 `Scene06DepthCinema` 四季贴图改为首季直载+余季空闲预热 | `index.html`, `package.json`, `vite.config.ts`, `src/index.css`, `src/App.tsx`, `src/store/pointerRef.ts`, `src/store/useJourneyStore.ts`, `src/utils/canvasThumbnail.ts`, `src/components/interactions/maplibre-theme.css`, `LonghuiSpaceTimeMap.tsx`, `HuayaoStitchLab.tsx`, `TantouPrintPress.tsx`, `ValleySoundLab.tsx`, `OpeningCurtain.tsx`, `ChapterHUD.tsx`, `WorldStage.tsx`, `CinematicPostFX.tsx`, `Scene01CloudLonghui.tsx`, `Scene01DepthCinema.tsx`, `Scene02HuayaoMountain.tsx`, `Scene06HumanLonghui.tsx`, `Scene06DepthCinema.tsx`, `docs/FRONTEND_OPTIMIZATION.md`, `PROJECT_REPORT.md` | 落地前端审阅建议，根治国内首屏字体超时白屏、显著压缩首屏体积、消除高频重渲染并全面提升移动端流畅度与存储可靠性 |
+| 2026-12-13 | v3.0.2-doc | 通读前端源码与构建产物，新增前端优化建议文档（按 P0/P1/P2 列出国内字体阻塞、地图 CSS 进首屏、指针状态高频重渲染、收藏 dataURL 超配额、backdrop-filter 合成开销、自适应画质、切章卡顿、iOS 陀螺仪权限、资源缓存与工程规范等问题及落地顺序）；本次未改动代码 | `docs/FRONTEND_OPTIMIZATION.md`, `PROJECT_REPORT.md` | 用户要求审阅前端并给出优化建议 |
+| 2026-12-11 | v3.0.2 | 将全部 39 个静态构建产物完整部署至腾讯云中国站上海 CloudBase 体验版环境（`square-skunk-d0gab3zbhc73fea03`）静态网站托管，上线国内免梯子公网地址 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/` 并完成桌面/移动双端全链路公网实测（TC-11 全项通过） | `PROJECT_REPORT.md` | 解决国际站 `*.edgeone.dev` 国内需挂梯子的问题，确保亲友在手机与电脑端可直接流畅访问 |
+| 2026-12-11 | v3.0.1 | 将 SCENE 01（云上隆回）与 SCENE 06（人间隆回）默认视觉切换为航拍景深画卷（`cinema-d`）；通过 `gh` 将项目源码完整推送至 GitHub 公开仓库 `phhde2006/longhui-hometown`；使用 Python 生成 POSIX 正斜杠合规部署包并发布至腾讯云 EdgeOne Makers 正式公网地址 `https://longhui-hometown.edgeone.dev/`（通过线上实机验收） | `src/store/useJourneyStore.ts`, `.gitignore`, `PROJECT_REPORT.md` | 满足用户默认航拍画卷偏好，并实现手机与电脑双端公网 HTTPS 一键分享体验与 GitHub 开源归档 |
 | 2026-12-11 | v3.0.0 | 为 SCENE 01 与 SCENE 06 打造两套完全独立的顶级视觉引擎并支持顶栏切换与 URL（`?view=3d` / `?view=cinema`）独立直达：① **路线 A+C（实时 3D 造境版）**：接入 6 张透明抠底高清生态植被替换全部几何圆锥/多面体树、升级湘中青瓦木楼 PBR 瓦楞/木板/雕花窗/颗粒竹匾贴图、升级 4 波菲涅尔资水水面、柔边羽化炊烟/流萤/星芒火雨与原生 Three.js 轻量化选择性 Bloom 电影光晕，补齐 SCENE 06 远山轮廓与冬夜临水观火台；② **路线 D（航拍景深画卷版）**：新建 `Scene01DepthCinema` 与 `Scene06DepthCinema`，结合 Banana 3 雪峰山航拍与四季大片 + 5 张离线平滑深度图实现 2.5D/3D 实时曲面视差与动态流云/春雨/流萤/炭花火雨叠加；③ 顶栏重构为流式双行彻底消除移动端切换器遮挡 | `public/assets/foliage/*`, `public/assets/cinema/*`, `src/utils/proceduralTextures.ts`, `src/shaders/foliageCardShader.ts`, `src/shaders/depthParallaxShader.ts`, `src/shaders/waterRippleShader.ts`, `src/components/three/CinematicPostFX.tsx`, `Scene01CloudLonghui.tsx`, `Scene01DepthCinema.tsx`, `Scene06HumanLonghui.tsx`, `Scene06DepthCinema.tsx`, `WorldStage.tsx`, `ChapterHUD.tsx`, `SceneOverlayNarratives.tsx`, `useJourneyStore.ts`, `research/sources.md`, `PROJECT_REPORT.md` | 响应用户“A+C 和 D 都单独一个”的最高画质升级要求，彻底根除低模塑料感与方块粒子，并提供可自由对比的两套独立电影级视觉版本 |
 | 2026-12-11 | v2.0.2 | 为左侧章节叙事浮层与 SCENE 06 右下「隆回四季风物志」画卷增加独立主动收起/展开胶囊切换；顶部 HUD 新增「纯净赏景」一键清屏按钮，并支持键盘 `H` 键快捷隐藏/恢复全部解说浮层 | `useJourneyStore.ts`, `SceneOverlayNarratives.tsx`, `ChapterHUD.tsx`, `App.tsx`, `PROJECT_REPORT.md` | 解决文字浮层遮挡三维场景赏景视野的问题，提升沉浸观感 |
 | 2026-12-11 | v2.0.1 | 修复二轮验收与终审发现的构图微瑕：调整 SCENE 01 5 处路标避让右侧导航、缩精致林海比例并柔化霞光；修正 SCENE 03 悬纸木轴水平横挂；右移 SCENE 05《海国图志》完整展示双页并提速翻页至 0.65s；优化 SCENE 06 右下画卷留白避让导航条与移动端 2×2 四季按钮 | `Scene01CloudLonghui.tsx`, `Scene03TantouPaperFire.tsx`, `Scene05WeiYuanWorld.tsx`, `SceneOverlayNarratives.tsx`, `src/index.css`, `PROJECT_REPORT.md` | 依据首轮与二轮真实浏览器双端截屏逐像素打磨至零遮挡交付水准 |

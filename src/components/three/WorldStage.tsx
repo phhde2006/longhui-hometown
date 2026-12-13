@@ -1,18 +1,37 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { pointerNdcRef } from '../../store/pointerRef';
 import { SCENE_MAP } from '../../data/scenes';
 import { SceneId } from '../../data/types';
-import { Scene01CloudLonghui } from './Scene01CloudLonghui';
-import { Scene01DepthCinema } from './Scene01DepthCinema';
-import { Scene02HuayaoMountain } from './Scene02HuayaoMountain';
-import { Scene03TantouPaperFire } from './Scene03TantouPaperFire';
-import { Scene04ValleyEcho } from './Scene04ValleyEcho';
-import { Scene05WeiYuanWorld } from './Scene05WeiYuanWorld';
-import { Scene06HumanLonghui } from './Scene06HumanLonghui';
-import { Scene06DepthCinema } from './Scene06DepthCinema';
 import { CinematicPostFX } from './CinematicPostFX';
+
+// 6 大三维场景按需代码分割，压缩首屏主场景 chunk 体积
+const Scene01CloudLonghui = lazy(() =>
+  import('./Scene01CloudLonghui').then((m) => ({ default: m.Scene01CloudLonghui })),
+);
+const Scene01DepthCinema = lazy(() =>
+  import('./Scene01DepthCinema').then((m) => ({ default: m.Scene01DepthCinema })),
+);
+const Scene02HuayaoMountain = lazy(() =>
+  import('./Scene02HuayaoMountain').then((m) => ({ default: m.Scene02HuayaoMountain })),
+);
+const Scene03TantouPaperFire = lazy(() =>
+  import('./Scene03TantouPaperFire').then((m) => ({ default: m.Scene03TantouPaperFire })),
+);
+const Scene04ValleyEcho = lazy(() =>
+  import('./Scene04ValleyEcho').then((m) => ({ default: m.Scene04ValleyEcho })),
+);
+const Scene05WeiYuanWorld = lazy(() =>
+  import('./Scene05WeiYuanWorld').then((m) => ({ default: m.Scene05WeiYuanWorld })),
+);
+const Scene06HumanLonghui = lazy(() =>
+  import('./Scene06HumanLonghui').then((m) => ({ default: m.Scene06HumanLonghui })),
+);
+const Scene06DepthCinema = lazy(() =>
+  import('./Scene06DepthCinema').then((m) => ({ default: m.Scene06DepthCinema })),
+);
 
 interface CameraAnchor {
   pos: [number, number, number];
@@ -63,8 +82,6 @@ function CameraAndAtmosphereRig() {
   const { camera, scene } = useThree();
   const activeScene = useJourneyStore((s) => s.activeScene);
   const visualEngine = useJourneyStore((s) => s.visualEngine);
-  const depth = useJourneyStore((s) => s.sceneDepthProgress);
-  const pointer = useJourneyStore((s) => s.pointerNdc);
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
 
   const currentLookAt = useRef(new THREE.Vector3(0, 1.3, -2.5));
@@ -74,6 +91,7 @@ function CameraAndAtmosphereRig() {
 
   useFrame((_, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
+    const depth = useJourneyStore.getState().sceneDepthProgress;
     const isCinemaMode =
       visualEngine === 'cinema-d' &&
       (activeScene === 'cloud-longhui' || activeScene === 'human-longhui');
@@ -82,8 +100,8 @@ function CameraAndAtmosphereRig() {
     const meta = SCENE_MAP[activeScene];
 
     const parallaxFactor = reducedMotion ? 0.1 : 1.0;
-    const px = pointer.x * (isCinemaMode ? 0.48 : 1.15) * parallaxFactor;
-    const py = pointer.y * (isCinemaMode ? 0.28 : 0.58) * parallaxFactor;
+    const px = pointerNdcRef.x * (isCinemaMode ? 0.48 : 1.15) * parallaxFactor;
+    const py = pointerNdcRef.y * (isCinemaMode ? 0.28 : 0.58) * parallaxFactor;
 
     targetPos.set(
       anchor.pos[0] + anchor.zoomPush[0] * depth + px,
@@ -122,6 +140,7 @@ function ActiveChapterContent() {
   const activeScene = useJourneyStore((s) => s.activeScene);
   const visualEngine = useJourneyStore((s) => s.visualEngine);
   const quality = useJourneyStore((s) => s.quality);
+  const reducedMotion = useJourneyStore((s) => s.reducedMotion);
   const meta = SCENE_MAP[activeScene];
 
   return (
@@ -131,21 +150,23 @@ function ActiveChapterContent() {
       <directionalLight position={[-10, 6, -8]} intensity={0.55} color={meta.themeColor} />
       <fogExp2 attach="fog" args={[meta.fogColor, 0.032]} />
 
-      {/* SCENE 01：完全独立双引擎（路线 A+C 实时 3D 造境 vs 路线 D 航拍景深画卷） */}
-      {activeScene === 'cloud-longhui' &&
-        (visualEngine === 'cinema-d' ? <Scene01DepthCinema /> : <Scene01CloudLonghui />)}
+      <Suspense fallback={null}>
+        {/* SCENE 01：完全独立双引擎（路线 A+C 实时 3D 造境 vs 路线 D 航拍景深画卷） */}
+        {activeScene === 'cloud-longhui' &&
+          (visualEngine === 'cinema-d' ? <Scene01DepthCinema /> : <Scene01CloudLonghui />)}
 
-      {activeScene === 'huayao-mountain' && <Scene02HuayaoMountain />}
-      {activeScene === 'tantou-paper-fire' && <Scene03TantouPaperFire />}
-      {activeScene === 'valley-echo' && <Scene04ValleyEcho />}
-      {activeScene === 'weiyuan-world' && <Scene05WeiYuanWorld />}
+        {activeScene === 'huayao-mountain' && <Scene02HuayaoMountain />}
+        {activeScene === 'tantou-paper-fire' && <Scene03TantouPaperFire />}
+        {activeScene === 'valley-echo' && <Scene04ValleyEcho />}
+        {activeScene === 'weiyuan-world' && <Scene05WeiYuanWorld />}
 
-      {/* SCENE 06：完全独立双引擎（路线 A+C 四季 3D 农耕 vs 路线 D 四季航拍景深画卷） */}
-      {activeScene === 'human-longhui' &&
-        (visualEngine === 'cinema-d' ? <Scene06DepthCinema /> : <Scene06HumanLonghui />)}
+        {/* SCENE 06：完全独立双引擎（路线 A+C 四季 3D 农耕 vs 路线 D 四季航拍景深画卷） */}
+        {activeScene === 'human-longhui' &&
+          (visualEngine === 'cinema-d' ? <Scene06DepthCinema /> : <Scene06HumanLonghui />)}
+      </Suspense>
 
-      {/* 路线 C 轻量化电影级选择性 Bloom 光晕（低画质/省电自动关闭） */}
-      {quality !== 'low' && <CinematicPostFX />}
+      {/* 路线 C 轻量化电影级选择性 Bloom 光晕（仅桌面高画质且未开启减动效时启用，移动端与低画质直出省电） */}
+      {quality === 'high' && !reducedMotion && <CinematicPostFX />}
     </>
   );
 }

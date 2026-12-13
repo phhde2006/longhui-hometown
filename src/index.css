@@ -1,5 +1,3 @@
-@import 'maplibre-gl/dist/maplibre-gl.css';
-
 :root {
   /* 全局基础文化色板 */
   --ink: #151719;
@@ -19,9 +17,9 @@
   --scene-glow: rgba(184, 59, 50, 0.25);
 
   /* 东方电影排版 */
-  --font-serif-cn: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'SimSun', serif;
-  --font-serif-en: 'Cormorant Garamond', 'Georgia', serif;
-  --font-sans: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-serif-cn: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'FangSong', 'SimSun', serif;
+  --font-serif-en: 'Georgia', 'Times New Roman', 'Baskerville', serif;
+  --font-sans: 'PingFang SC', 'Noto Sans CJK SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 
   /* 统一动效缓动 */
   --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
@@ -314,25 +312,18 @@ select:focus-visible {
   }
 }
 
-/* MapLibre 自定义墨韵弹窗 */
-.maplibregl-popup-content {
-  background: rgba(18, 21, 23, 0.94) !important;
-  color: #e9e1d0 !important;
-  border: 1px solid rgba(233, 225, 208, 0.24) !important;
-  border-radius: 2px !important;
-  padding: 12px 14px !important;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+/* 移动端与低画质省电模式：关闭高频 backdrop-filter 与全屏混合模式以大幅降低 GPU 合成开销 */
+html.perf-lite .ink-panel,
+html.perf-lite .modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-.maplibregl-popup-tip {
-  border-top-color: rgba(18, 21, 23, 0.94) !important;
+html.perf-lite .ink-panel {
+  background: rgba(15, 18, 20, 0.94);
 }
 
-.maplibregl-ctrl-group {
-  background: rgba(18, 21, 23, 0.85) !important;
-  border: 1px solid rgba(233, 225, 208, 0.2) !important;
-}
-
-.maplibregl-ctrl-group button {
-  filter: invert(0.9);
+html.perf-lite .xuan-grain-overlay {
+  mix-blend-mode: normal;
+  opacity: 0.03;
 }

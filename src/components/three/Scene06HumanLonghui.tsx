@@ -534,16 +534,16 @@ export const Scene06HumanLonghui: React.FC = () => {
   const chiliCardGeom = useMemo(() => createCrossedCardGeometry(0.66, 0.68, 2), []);
   const treeCardGeom = useMemo(() => createCrossedCardGeometry(1.75, 1.88, 3), []);
 
+  useEffect(() => () => valleyGeom.dispose(), [valleyGeom]);
+  useEffect(() => () => riverGeom.dispose(), [riverGeom]);
+  useEffect(() => () => cropCardGeom.dispose(), [cropCardGeom]);
+  useEffect(() => () => chiliCardGeom.dispose(), [chiliCardGeom]);
+  useEffect(() => () => treeCardGeom.dispose(), [treeCardGeom]);
   useEffect(() => {
     return () => {
-      valleyGeom.dispose();
-      riverGeom.dispose();
-      cropCardGeom.dispose();
-      chiliCardGeom.dispose();
-      treeCardGeom.dispose();
       Object.values(foliageTextures).forEach((t) => t.dispose());
     };
-  }, [valleyGeom, riverGeom, cropCardGeom, chiliCardGeom, treeCardGeom, foliageTextures]);
+  }, [foliageTextures]);
 
   const terrainUniforms = useMemo(
     () => ({

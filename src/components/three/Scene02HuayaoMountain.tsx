@@ -7,6 +7,7 @@ import {
   embroideryStitchVertexShader,
 } from '../../shaders/embroideryStitchShader';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { pointerNdcRef } from '../../store/pointerRef';
 import { soundEngine } from '../../audio/SoundEngine';
 
 const SLOT_COLORS: Record<number, string> = {
@@ -18,7 +19,6 @@ const SLOT_COLORS: Record<number, string> = {
 
 export const Scene02HuayaoMountain: React.FC = () => {
   const selectedMotifId = useJourneyStore((s) => s.selectedMotifId);
-  const pointer = useJourneyStore((s) => s.pointerNdc);
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
   const quality = useJourneyStore((s) => s.quality);
 
@@ -98,7 +98,7 @@ export const Scene02HuayaoMountain: React.FC = () => {
     }
 
     // 鼠标在画布游走或悬停织锦时，自动触发针脚向三维空间渐进拆解
-    const pointerEnergy = Math.min(1, Math.hypot(pointer.x, pointer.y) * 0.92);
+    const pointerEnergy = Math.min(1, Math.hypot(pointerNdcRef.x, pointerNdcRef.y) * 0.92);
     const targetExplode = explodeLocked
       ? 1.0
       : hoveredCloth
@@ -108,8 +108,8 @@ export const Scene02HuayaoMountain: React.FC = () => {
     explodeRef.current = THREE.MathUtils.lerp(explodeRef.current, targetExplode, 1 - Math.exp(-5.0 * dt));
 
     if (tapestryGroupRef.current && !reducedMotion) {
-      tapestryGroupRef.current.rotation.y = Math.sin(t * 0.25) * 0.14 + pointer.x * 0.22;
-      tapestryGroupRef.current.rotation.x = -pointer.y * 0.1;
+      tapestryGroupRef.current.rotation.y = Math.sin(t * 0.25) * 0.14 + pointerNdcRef.x * 0.22;
+      tapestryGroupRef.current.rotation.x = -pointerNdcRef.y * 0.1;
     }
 
     if (stitchMeshARef.current && stitchMeshBRef.current) {
@@ -117,8 +117,8 @@ export const Scene02HuayaoMountain: React.FC = () => {
       for (let i = 0; i < stitchUnits.length; i++) {
         const u = stitchUnits[i];
         // 计算与鼠标局部斥力
-        const mx = pointer.x * 2.4;
-        const my = pointer.y * 2.1;
+        const mx = pointerNdcRef.x * 2.4;
+        const my = pointerNdcRef.y * 2.1;
         const distToMouse = Math.hypot(u.bx - mx, u.by - my);
         const localLift = Math.max(0, 1 - distToMouse / 1.8) * 1.15;
 

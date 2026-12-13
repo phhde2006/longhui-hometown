@@ -12,6 +12,7 @@ import {
 } from '../../shaders/cloudMistShader';
 import { getGlowOrbTexture } from '../../utils/proceduralTextures';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { pointerNdcRef } from '../../store/pointerRef';
 import { SceneId } from '../../data/types';
 
 /**
@@ -201,10 +202,9 @@ export const Scene01DepthCinema: React.FC = () => {
   useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = reducedMotion ? 0 : state.clock.getElapsedTime();
-    const { pointerNdc } = useJourneyStore.getState();
 
-    const targetX = reducedMotion ? 0 : pointerNdc.x;
-    const targetY = reducedMotion ? 0 : pointerNdc.y;
+    const targetX = reducedMotion ? 0 : pointerNdcRef.x;
+    const targetY = reducedMotion ? 0 : pointerNdcRef.y;
     const ease = 1 - Math.exp(-3.6 * dt);
     smoothParallax.current.x += (targetX - smoothParallax.current.x) * ease;
     smoothParallax.current.y += (targetY - smoothParallax.current.y) * ease;
@@ -292,14 +292,15 @@ export const Scene01DepthCinema: React.FC = () => {
             <Html distanceFactor={13} position={[0, 0.28, 0]} center>
               <button
                 type="button"
+                aria-label={`进入${pin.label}（${pin.sub}）`}
                 onClick={() => setActiveScene(pin.targetScene)}
                 style={{
-                  background: 'rgba(13, 18, 20, 0.78)',
+                  background: 'rgba(13, 18, 20, 0.9)',
                   border: '1px solid rgba(233, 225, 208, 0.38)',
                   color: '#F2EBE0',
                   padding: '5px 10px',
                   cursor: 'pointer',
-                  backdropFilter: 'blur(8px)',
+                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
                   whiteSpace: 'nowrap',
                   textAlign: 'left',
                   fontFamily: 'var(--font-serif-cn)',

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import maplibregl from 'maplibre-gl';
+import './maplibre-theme.css';
 import { BookmarkPlus, Compass, ExternalLink, MapPin, Navigation, X } from 'lucide-react';
 import {
   LONGHUI_GEOJSON_BOUNDARY,

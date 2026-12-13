@@ -449,16 +449,16 @@ export const Scene01CloudLonghui: React.FC = () => {
     }
   }, [forestData]);
 
+  useEffect(() => () => riverGeom.dispose(), [riverGeom]);
+  useEffect(() => () => pineCardGeom.dispose(), [pineCardGeom]);
+  useEffect(() => () => broadleafCardGeom.dispose(), [broadleafCardGeom]);
+  useEffect(() => () => volCloudGeom.dispose(), [volCloudGeom]);
   useEffect(() => {
     return () => {
-      riverGeom.dispose();
-      pineCardGeom.dispose();
-      broadleafCardGeom.dispose();
-      volCloudGeom.dispose();
       pineTex.dispose();
       broadleafTex.dispose();
     };
-  }, [riverGeom, pineCardGeom, broadleafCardGeom, volCloudGeom, pineTex, broadleafTex]);
+  }, [pineTex, broadleafTex]);
 
   const peakPins = useMemo(() => {
     return PEAK_PIN_DEFS.map((def) => {
@@ -722,15 +722,16 @@ export const Scene01CloudLonghui: React.FC = () => {
             <Html distanceFactor={15} position={[0, 0.36, 0]} center>
               <button
                 type="button"
+                aria-label={`进入${pin.label}（${pin.sub}）`}
                 onClick={() => setActiveScene(pin.targetScene)}
                 className="group"
                 style={{
-                  background: 'rgba(15, 20, 22, 0.8)',
+                  background: 'rgba(13, 18, 20, 0.9)',
                   border: '1px solid rgba(233, 225, 208, 0.36)',
                   color: '#E9E1D0',
                   padding: '5px 10px',
                   cursor: 'pointer',
-                  backdropFilter: 'blur(8px)',
+                  boxShadow: '0 6px 18px rgba(0, 0, 0, 0.45)',
                   whiteSpace: 'nowrap',
                   textAlign: 'left',
                   transition: 'all 0.25s ease',

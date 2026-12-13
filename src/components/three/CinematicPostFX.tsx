@@ -39,13 +39,13 @@ export const CinematicPostFX: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, scene, camera]);
 
-  // 响应窗口与像素比变化
+  // 响应窗口与像素比变化（与 Canvas 主画布像素比保持严格一致）
   useEffect(() => {
-    const dpr = quality === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : 1;
+    const dpr = gl.getPixelRatio();
     composer.setPixelRatio(dpr);
     composer.setSize(size.width, size.height);
-    bloomPass.resolution.set(Math.max(1, size.width), Math.max(1, size.height));
-  }, [composer, bloomPass, size.width, size.height, quality]);
+    bloomPass.resolution.set(Math.max(1, Math.floor(size.width / 2)), Math.max(1, Math.floor(size.height / 2)));
+  }, [gl, composer, bloomPass, size.width, size.height, quality]);
 
   // 随场景与季节微调电影辉光强度（冬夜炭花舞更璀璨，古籍与年画工坊保持克制锐利）
   useEffect(() => {

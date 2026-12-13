@@ -1,0 +1,24 @@
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+/* MapLibre 自定义墨韵弹窗 */
+.maplibregl-popup-content {
+  background: rgba(18, 21, 23, 0.94) !important;
+  color: #e9e1d0 !important;
+  border: 1px solid rgba(233, 225, 208, 0.24) !important;
+  border-radius: 2px !important;
+  padding: 12px 14px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+.maplibregl-popup-tip {
+  border-top-color: rgba(18, 21, 23, 0.94) !important;
+}
+
+.maplibregl-ctrl-group {
+  background: rgba(18, 21, 23, 0.85) !important;
+  border: 1px solid rgba(233, 225, 208, 0.2) !important;
+}
+
+.maplibregl-ctrl-group button {
+  filter: invert(0.9);
+}

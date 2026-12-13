@@ -10,6 +10,17 @@ export const OpeningCurtain: React.FC = () => {
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
 
   const handleEnter = (enableSound: boolean) => {
+    // iOS 13+ 必须在用户点击手势内主动请求陀螺仪权限，移动端视差才能生效
+    try {
+      const OrientationCtor = window.DeviceOrientationEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
+      };
+      if (OrientationCtor && typeof OrientationCtor.requestPermission === 'function') {
+        void OrientationCtor.requestPermission().catch(() => {});
+      }
+    } catch {
+      // 非 iOS 或浏览器不支持时静默忽略
+    }
     setIsMuted(!enableSound);
     enterWorld();
   };

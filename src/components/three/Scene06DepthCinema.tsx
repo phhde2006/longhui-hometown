@@ -11,6 +11,7 @@ import {
   getSparkStreakTexture,
 } from '../../utils/proceduralTextures';
 import { SeasonId, useJourneyStore } from '../../store/useJourneyStore';
+import { pointerNdcRef } from '../../store/pointerRef';
 
 /**
  * 路线 D 独立引擎：SCENE 06「人间隆回 · 四季航拍景深画卷版」
@@ -94,23 +95,32 @@ export const Scene06DepthCinema: React.FC = () => {
   const weatherCount = quality === 'high' ? 420 : quality === 'medium' ? 240 : 120;
   const sparkCount = quality === 'low' ? 220 : 540;
 
-  // 一次性预加载 4 套四季高清大片与深度图，切季瞬时顺滑无黑屏闪烁
-  const textureBank = useMemo(() => {
-    const loader = new THREE.TextureLoader();
-    const bank = {} as Record<SeasonId, { color: THREE.Texture; depth: THREE.Texture }>;
-    (Object.keys(SEASON_CINEMA_ASSETS) as SeasonId[]).forEach((k) => {
-      const c = loader.load(SEASON_CINEMA_ASSETS[k].colorPath);
-      c.colorSpace = THREE.SRGBColorSpace;
-      c.minFilter = THREE.LinearMipmapLinearFilter;
-      c.magFilter = THREE.LinearFilter;
+  // 优先加载当前季节彩图与深度图，其余 3 季在空闲时预热，减少进场瞬间并发带宽压力
+  const loaderRef = useRef<THREE.TextureLoader | null>(null);
+  const textureBankRef = useRef<Partial<Record<SeasonId, { color: THREE.Texture; depth: THREE.Texture }>>>({});
 
-      const d = loader.load(SEASON_CINEMA_ASSETS[k].depthPath);
-      d.minFilter = THREE.LinearFilter;
-      d.magFilter = THREE.LinearFilter;
-      bank[k] = { color: c, depth: d };
-    });
-    return bank;
-  }, []);
+  const ensureSeasonTextures = (k: SeasonId) => {
+    const existing = textureBankRef.current[k];
+    if (existing) return existing;
+    if (!loaderRef.current) {
+      loaderRef.current = new THREE.TextureLoader();
+    }
+    const loader = loaderRef.current;
+    const c = loader.load(SEASON_CINEMA_ASSETS[k].colorPath);
+    c.colorSpace = THREE.SRGBColorSpace;
+    c.minFilter = THREE.LinearMipmapLinearFilter;
+    c.magFilter = THREE.LinearFilter;
+
+    const d = loader.load(SEASON_CINEMA_ASSETS[k].depthPath);
+    d.minFilter = THREE.LinearFilter;
+    d.magFilter = THREE.LinearFilter;
+    const pair = { color: c, depth: d };
+    textureBankRef.current[k] = pair;
+    return pair;
+  };
+
+  const initialPair = useMemo(() => ensureSeasonTextures(season), // eslint-disable-next-line react-hooks/exhaustive-deps
+    []);
 
   const glowOrbTex = useMemo(() => getGlowOrbTexture(), []);
   const smokeTex = useMemo(() => getSoftSmokeTexture(), []);
@@ -119,8 +129,8 @@ export const Scene06DepthCinema: React.FC = () => {
   const initialAsset = SEASON_CINEMA_ASSETS[season];
   const uniforms = useMemo(
     () => ({
-      uColorMap: { value: textureBank[season].color },
-      uDepthMap: { value: textureBank[season].depth },
+      uColorMap: { value: initialPair.color },
+      uDepthMap: { value: initialPair.depth },
       uDisplacement: { value: initialAsset.displacement },
       uTime: { value: 0 },
       uParallax: { value: new THREE.Vector2(0, 0) },
@@ -134,26 +144,40 @@ export const Scene06DepthCinema: React.FC = () => {
     [],
   );
 
+  // 空闲时预热其余 3 季贴图，保证切季依然瞬时顺滑
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      (Object.keys(SEASON_CINEMA_ASSETS) as SeasonId[]).forEach((k) => {
+        ensureSeasonTextures(k);
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   // 季节切换时无缝更新主色图与深度图
   useEffect(() => {
     if (!shaderRef.current) return;
     const cfg = SEASON_CINEMA_ASSETS[season];
-    shaderRef.current.uniforms.uColorMap.value = textureBank[season].color;
-    shaderRef.current.uniforms.uDepthMap.value = textureBank[season].depth;
+    const pair = ensureSeasonTextures(season);
+    shaderRef.current.uniforms.uColorMap.value = pair.color;
+    shaderRef.current.uniforms.uDepthMap.value = pair.depth;
     shaderRef.current.uniforms.uDisplacement.value = cfg.displacement;
     shaderRef.current.uniforms.uAtmosphereColor.value.set(cfg.atmoColor);
     shaderRef.current.uniforms.uAtmosphereStrength.value = cfg.atmoStrength;
-  }, [season, textureBank]);
+  }, [season]);
 
-  // 卸载释放 8 张大图显存
+  // 卸载释放所有已加载四季贴图显存
   useEffect(() => {
     return () => {
-      (Object.keys(textureBank) as SeasonId[]).forEach((k) => {
-        textureBank[k].color.dispose();
-        textureBank[k].depth.dispose();
-      });
+      (Object.values(textureBankRef.current) as Array<{ color: THREE.Texture; depth: THREE.Texture }>).forEach(
+        (pair) => {
+          pair.color.dispose();
+          pair.depth.dispose();
+        },
+      );
+      textureBankRef.current = {};
     };
-  }, [textureBank]);
+  }, []);
 
   const planeDims = useMemo(() => {
     const imgAspect = 16 / 9;
@@ -205,11 +229,10 @@ export const Scene06DepthCinema: React.FC = () => {
   useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const t = reducedMotion ? 0 : state.clock.getElapsedTime();
-    const { pointerNdc } = useJourneyStore.getState();
 
     const ease = 1 - Math.exp(-3.6 * dt);
-    smoothParallax.current.x += ((reducedMotion ? 0 : pointerNdc.x) - smoothParallax.current.x) * ease;
-    smoothParallax.current.y += ((reducedMotion ? 0 : pointerNdc.y) - smoothParallax.current.y) * ease;
+    smoothParallax.current.x += ((reducedMotion ? 0 : pointerNdcRef.x) - smoothParallax.current.x) * ease;
+    smoothParallax.current.y += ((reducedMotion ? 0 : pointerNdcRef.y) - smoothParallax.current.y) * ease;
 
     if (shaderRef.current) {
       shaderRef.current.uniforms.uTime.value = t;

@@ -33,11 +33,12 @@ function loadSavedMemories(): MemoryItem[] {
   }
 }
 
-function persistMemories(items: MemoryItem[]) {
+function persistMemories(items: MemoryItem[]): boolean {
   try {
     localStorage.setItem(MEMORY_STORAGE_KEY, JSON.stringify(items));
+    return true;
   } catch {
-    // 忽略隐私模式或配额受限
+    return false;
   }
 }
 
@@ -275,10 +276,12 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
       }),
     };
     const nextList = [nextItem, ...existing].slice(0, 16);
-    persistMemories(nextList);
+    const saved = persistMemories(nextList);
     set({
       memories: nextList,
-      lastCollectedToast: `已收入记忆行囊：「${item.title}」`,
+      lastCollectedToast: saved
+        ? `已收入记忆行囊：「${item.title}」`
+        : `已暂存「${item.title}」，但浏览器本地空间已满，刷新前请先导出或清理旧记忆`,
     });
   },
 

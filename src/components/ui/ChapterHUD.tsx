@@ -15,11 +15,26 @@ import { SCENES, SCENE_MAP } from '../../data/scenes';
 import { QualityTier, VisualEngineMode, useJourneyStore } from '../../store/useJourneyStore';
 import { AudioControlDock } from './AudioControlDock';
 
+const DepthProgressBar: React.FC<{ color: string }> = ({ color }) => {
+  const sceneDepthProgress = useJourneyStore((s) => s.sceneDepthProgress);
+  return (
+    <div style={{ width: 88, height: 2, background: 'rgba(233,225,208,0.2)', overflow: 'hidden' }}>
+      <div
+        style={{
+          width: `${Math.round(sceneDepthProgress * 100)}%`,
+          height: '100%',
+          background: color,
+          transition: 'width 0.18s ease',
+        }}
+      />
+    </div>
+  );
+};
+
 export const ChapterHUD: React.FC = () => {
   const activeScene = useJourneyStore((s) => s.activeScene);
   const setActiveScene = useJourneyStore((s) => s.setActiveScene);
   const stepScene = useJourneyStore((s) => s.stepScene);
-  const sceneDepthProgress = useJourneyStore((s) => s.sceneDepthProgress);
   const memories = useJourneyStore((s) => s.memories);
   const setMemoryDrawerOpen = useJourneyStore((s) => s.setMemoryDrawerOpen);
   const setSourceModalOpen = useJourneyStore((s) => s.setSourceModalOpen);
@@ -451,16 +466,7 @@ export const ChapterHUD: React.FC = () => {
           }}
         >
           <span>镜头景深</span>
-          <div style={{ width: 88, height: 2, background: 'rgba(233,225,208,0.2)', overflow: 'hidden' }}>
-            <div
-              style={{
-                width: `${Math.round(sceneDepthProgress * 100)}%`,
-                height: '100%',
-                background: currentMeta.themeColor,
-                transition: 'width 0.18s ease',
-              }}
-            />
-          </div>
+          <DepthProgressBar color={currentMeta.themeColor} />
           <span>滚轮推进 / 移动鼠标视差 / H 键收起解说</span>
         </div>
 
