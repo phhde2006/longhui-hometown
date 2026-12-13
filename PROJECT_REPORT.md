@@ -1,7 +1,7 @@
 # LONGHUI · 山河有故人 — 项目汇报文件
 
 > 维护路径：`longhui-hometown/PROJECT_REPORT.md`  
-> 最近更新：2026-12-13（v3.2.0 上线同域双端一体移动端 App 级壳层 + 腾讯云上海 CloudBase PostgreSQL 真后端，已完成 Android Studio 模拟器真机与桌面端双端实测）  
+> 最近更新：2026-12-13（v3.2.0 已上线腾讯云上海 CloudBase 公网托管与 PostgreSQL 真后端，完成 Android Studio 模拟器与桌面端公网 HTTPS 双端实测）  
 > 国内免梯子体验地址（腾讯云上海 CloudBase）：https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/  
 > 海外高速体验地址（腾讯云 EdgeOne Makers）：https://longhui-hometown.edgeone.dev/  
 > GitHub 仓库：https://github.com/phhde2006/longhui-hometown  
@@ -109,6 +109,7 @@ flowchart TD
 | TC-12 | v3.1.0 前端性能优化双端验收 | `npm run typecheck && npm run build` + 本地 `http://127.0.0.1:4178/` 桌面 `1440×900` & 移动 `390×844` 实测 | **通过**（首屏 CSS `70.65 KB → 5.07 KB`、首屏 `WorldStage` `133.68 KB → 24.28 KB`；0 Google Fonts 请求、0 控制台错误、38/38 请求 200 OK；MapLibre CSS 按需加载正常；五版滩头年画收藏缩略图压缩为 `data:image/webp` 约 64 KB；移动端 `html.perf-lite` 自动生效） |
 | TC-13 | v3.1.0 腾讯云上海 CloudBase 覆盖上线实测 | 实机访问 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/?v=310` | **通过**（确认加载新版 `index-C6HHynjI.js`、`index-Dcglb3j9.css` 与按需 `LonghuiSpaceTimeMap-DNXtYfB_.css` 均 HTTP 200；0 Google Fonts 请求、0 控制台错误、0 失败请求；首屏航拍景深画卷与时空地图渲染完整） |
 | TC-14 | v3.2.0 双端一体手机壳层 + CloudBase PostgreSQL 真后端全栈实测 | 本机 Android Studio 模拟器（`TianBangBang_API35` / Android 15 / `1080×2400` Chrome via `adb reverse`）+ 内置浏览器桌面端 `1440×900` 双端实测 | **通过**（安卓真机实测通过开场防机翻幕布与实时归乡数加载、SCENE 01 极简单行顶栏 + 横滑峰顶胶囊 + Bottom Sheet + 5 Tab 底栏、SCENE 05 竖屏《海国图志》居中渲染、SCENE 06 四季风物画卷、滩头年画印刷机竖屏触控，以及「山河留墨」弹窗真实写入「滩头镇」打卡与留言点赞并持久化落库腾讯云上海 PostgreSQL；桌面端 17/17 请求 HTTP 200/204、0 控制台报错、宽屏布局不受影响） |
+| TC-15 | v3.2.0 腾讯云上海公网 HTTPS 覆盖上线双端实测 | 本机 Android Studio 模拟器 Chrome + 桌面内置浏览器 `1440×900` 直连 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/?v=320` | **通过**（34/34 终版构建文件无损覆盖上线；确认加载新版 `index-DoTO7pdX.js` 与 `index-C__vioRG.css`，16/16 请求全数 HTTP 200/204、0 控制台报错；桌面端与安卓模拟器公网直连实时联动 CloudBase PostgreSQL 归乡计数至 `16` 次，「山河留墨」弹窗与 8 乡镇统计完整可用） |
 
 ---
 
