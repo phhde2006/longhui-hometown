@@ -165,11 +165,10 @@ export const OpeningCurtain: React.FC = () => {
 
           <motion.div
             initial={{ opacity: 0 }}
-            animate={{ opacity: 0.6 }}
+            animate={{ opacity: 0.65 }}
             transition={{ delay: 1.4 }}
             style={{
-              position: 'absolute',
-              bottom: 24,
+              marginTop: 28,
               fontSize: 11,
               color: 'var(--mist)',
               letterSpacing: '0.12em',

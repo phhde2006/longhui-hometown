@@ -95,6 +95,7 @@ export const MobileShellHUD: React.FC = () => {
   const handleOpenSceneWorkshop = () => {
     setChapterPickerOpen(false);
     setMenuOpen(false);
+    setSheetExpanded(false);
     if (activeScene === 'huayao-mountain') {
       setActiveLab('stitch');
       return;
@@ -146,6 +147,7 @@ export const MobileShellHUD: React.FC = () => {
             setChapterPickerOpen((v) => !v);
             setMenuOpen(false);
             setWorkshopPickerOpen(false);
+            setSheetExpanded(false);
           }}
           style={{
             pointerEvents: 'auto',
@@ -345,10 +347,10 @@ export const MobileShellHUD: React.FC = () => {
               right: 12,
               bottom: 'calc(66px + var(--safe-bottom))',
               zIndex: 42,
-              background: 'rgba(13, 17, 19, 0.96)',
-              border: '1px solid rgba(233, 225, 208, 0.22)',
+              background: '#0c1012',
+              border: '1px solid rgba(233, 225, 208, 0.24)',
               padding: 12,
-              boxShadow: '0 20px 50px rgba(0,0,0,0.68)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.82)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -409,10 +411,10 @@ export const MobileShellHUD: React.FC = () => {
               right: 12,
               bottom: 'calc(66px + var(--safe-bottom))',
               zIndex: 42,
-              background: 'rgba(13, 17, 19, 0.96)',
-              border: '1px solid rgba(233, 225, 208, 0.22)',
+              background: '#0c1012',
+              border: '1px solid rgba(233, 225, 208, 0.24)',
               padding: 12,
-              boxShadow: '0 20px 50px rgba(0,0,0,0.68)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.82)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -553,11 +555,29 @@ export const MobileShellHUD: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 10, color: '#D9B47E', letterSpacing: '0.08em' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                  }}
+                >
+                  <span style={{ fontSize: 10, color: '#D9B47E', letterSpacing: '0.06em', flexShrink: 0 }}>
                     {meta.stageLabel}
                   </span>
-                  <span style={{ fontSize: 10, color: 'var(--mist)' }}>· {meta.locationTag}</span>
+                  <span
+                    style={{
+                      fontSize: 10,
+                      color: 'var(--mist)',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    · {meta.locationTag}
+                  </span>
                 </div>
                 <div
                   className="font-cn-serif"
@@ -836,6 +856,7 @@ export const MobileShellHUD: React.FC = () => {
             setChapterPickerOpen((v) => !v);
             setWorkshopPickerOpen(false);
             setMenuOpen(false);
+            setSheetExpanded(false);
           }}
           style={{
             background: 'none',

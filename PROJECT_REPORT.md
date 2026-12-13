@@ -1,7 +1,7 @@
 # LONGHUI · 山河有故人 — 项目汇报文件
 
 > 维护路径：`longhui-hometown/PROJECT_REPORT.md`  
-> 最近更新：2026-12-13（v3.1.0 完成首屏减负、高频重渲染消除、收藏缩略图压缩与移动端交互性能深度优化，已通过双端实测）  
+> 最近更新：2026-12-13（v3.2.0 上线同域双端一体移动端 App 级壳层 + 腾讯云上海 CloudBase PostgreSQL 真后端，已完成 Android Studio 模拟器真机与桌面端双端实测）  
 > 国内免梯子体验地址（腾讯云上海 CloudBase）：https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/  
 > 海外高速体验地址（腾讯云 EdgeOne Makers）：https://longhui-hometown.edgeone.dev/  
 > GitHub 仓库：https://github.com/phhde2006/longhui-hometown  
@@ -23,9 +23,11 @@ flowchart TD
 
     App --> Stage["src/components/three/WorldStage.tsx (统一单 WebGL 画布 + 选择性 Bloom 辉光)"]
     App --> Fallback["src/components/ui/WebGLFallbackView.tsx (无 WebGL 水墨降级)"]
-    App --> UI["src/components/ui/ (电影片头 / 流式 HUD 与双引擎切换 / 可收起叙事 / 考据弹窗)"]
-    App --> Labs["src/components/interactions/ (五大按需加载交互实验室)"]
+    App --> UI["src/components/ui/ + src/components/mobile/ (桌面宽屏 HUD 与手机端专属单手 App 壳层)"]
+    App --> Labs["src/components/interactions/ (五大交互实验室 + 山河留墨真后端社区弹窗)"]
     App --> Audio["src/audio/SoundEngine.ts (真实自然/竹笛采样 + 3.2s 峡谷卷积混响 + 三共振峰 + 本地上传)"]
+    Labs --> CloudBase["src/lib/cloudbase.ts + communityService.ts (CloudBase 上海 PostgreSQL + RLS + RPC)"]
+    CloudBase <-->|"anon Publishable Key HTTPS/REST"| PG[("CloudBase PG: homecoming_stats / hometown_guestbook / shared_artworks")]
 
     Stage --> Utils["src/utils/ (同源高程 / PBR与柔边粒子贴图 / 五版像素分色 / 古籍雕版双页)"]
     Stage --> Shaders["src/shaders/ (9 套 GLSL 着色器含交叉植被风摆/菲涅尔水体/深度置换视差)"]
@@ -61,7 +63,14 @@ flowchart TD
 | `src/store/pointerRef.ts` | 脱离 React 订阅的模块级指针/陀螺仪 NDC 坐标缓存，消除高频鼠标移动触发的组件重渲染与对象分配 |
 | `src/utils/canvasThumbnail.ts` | 将高分辨率作品画布等比缩放并编码为轻量 WebP/JPEG 缩略图（~15–65 KB），彻底避免 localStorage 5MB 配额溢出 |
 | `src/components/interactions/maplibre-theme.css` | 独立拆分的 MapLibre GL 样式表与墨韵弹窗覆写，仅在打开「时空地图」时按需加载，首屏 CSS 缩减 92.8% |
-| `src/components/ui/*.tsx`（共 6 份） | 电影开场帷幕、极简边缘 HUD、声音控制台、章节叙事浮层（含 SCENE 03 版目直切与 SCENE 06 桌面/移动响应式「隆回四季风物志」画卷）、考据出处档案弹窗、水墨降级视图 |
+| `src/components/ui/*.tsx`（共 6 份） | 电影开场帷幕（底部实时展示云端归乡人次）、极简边缘 HUD（新增顶栏「山河留墨」入口）、声音控制台、章节叙事浮层、考据出处档案弹窗、水墨降级视图 |
+| `src/hooks/useMobileViewport.ts` | 窄屏/竖屏响应式检测 Hook（`< 768px` 与竖屏态监听），自动触发移动端专属壳层与竖屏相机适配 |
+| `src/components/mobile/MobileShellHUD.tsx` | 手机端专属 App 级交互壳层：单行极简顶栏、可展开/收起底部抽屉（含四季画卷与卷次操作）、SCENE 01 底部横滑「雪峰五境」胶囊、实底章节/工坊快选面板与单手 5 Tab 底部导览条 |
+| `src/lib/cloudbase.ts` | CloudBase Web SDK 共享单例封装（`getCloudbaseRdb()`）及强类型 PostgreSQL RPC 调用封装（`callCloudbasePgRpc<T>()`），按需懒加载进入独立 `vendor-cloudbase` 分包，不阻塞首屏 |
+| `src/services/communityService.ts` | 真后端全栈数据服务层：封装 8 大隆回乡镇归乡打卡（`recordHomecomingVisit`）、山河留墨墙读写与点赞（`fetchGuestbookEntries` / `createGuestbookEntry` / `likeGuestbookEntry`）、非遗云画廊发布与 `?work=<uuid>` 专属直达链接（`publishSharedArtwork` / `fetchSharedArtworkById`） |
+| `src/components/interactions/CloudCommunityModal.tsx` | 全栈社区交互弹窗：实时展示 8 乡镇归乡热度胶囊、故乡留墨墙发布/筛选/点赞、非遗云画廊展示与一键复制分享链接，并支持打开 `?work=<uuid>` 自动弹出「故人赠画」直达赏鉴弹窗 |
+| `cloudbase/migrations/20261213195000_longhui_community_schema.sql` | 腾讯云上海 CloudBase PostgreSQL 完整建表迁移脚本：3 张核心表、索引、最小 `anon` 表级权限、RLS 校验策略及 3 个 `SECURITY DEFINER` 原子 RPC 函数 |
+| `.env.example` / `src/vite-env.d.ts` | CloudBase 前端公开环境配置模板（真实 Publishable Key 仅保存于受 `.gitignore` 保护的 `.env.local`）与 Vite 环境变量类型声明 |
 
 ---
 
@@ -77,6 +86,8 @@ flowchart TD
    点击卷次按钮或直接点击 3D 左右书页 → `Scene05WeiYuanWorld` 启动翻页状态机（`0.65s` `easeInOutCubic`）→ 同步绑定底层新旧页与活页正反面高清 `CanvasTexture` → `bookPageCurlShader.ts` 沿书脊锚定执行 `0→180°` 柔韧拱起微卷形变 → 翻页完毕彻底落平贴合并隐藏活页，同时按卷次动态增减左右书叠厚度并播放三段式宣纸翻页摩擦音。
 5. **人间隆回四季物产与风物画卷联动链路**：
    点击春/夏/秋/冬 → `useJourneyStore.setSeason()` → `Scene06HumanLonghui` 同步切换层叠梯田着色、680 株 `InstancedMesh` 作物花海（金黄油菜花 / 银白金黄双色金银花 / 金稻红椒 / 霜茬）、青瓦木楼檐下红椒/腊味与院坝晒秋竹匾、四季天气微粒及冬夜七江炭花舞双环炽热旋转火雨，并联动 `SceneOverlayNarratives` 展示对应的高清「隆回四季风物志」画卷与国家地理标志特产标签。
+6. **双端一体适配与 CloudBase PostgreSQL 真后端全栈链路**：
+   `useMobileViewport()` 在 `< 768px` 自动切入 `MobileShellHUD`（单行顶栏 + 横滑峰顶胶囊 + Bottom Sheet + 单手 5 Tab 栏）并联动 `WorldStage` 竖屏自适应 FOV/距离/居中偏置 → 首屏空闲 900ms 后动态懒加载 `communityService`（独立 `vendor-cloudbase` 分包）以 `anon` Publishable Key 调用腾讯云上海 CloudBase PostgreSQL `record_homecoming_visit` RPC 与表查询，实时同步顶栏与开场幕布归乡计数 → 用户在「山河留墨」弹窗或「记忆行囊」点击云端分享时写入 `hometown_guestbook` / `shared_artworks` 并生成 `?work=<uuid>` 专属直达链接，供手机与微信好友免登录打开赏鉴。
 
 ---
 
@@ -97,6 +108,7 @@ flowchart TD
 | TC-11 | 腾讯云中国站上海 CloudBase 国内公网双端实测 | 桌面 `1440×900` + 移动 `390×844` 实机访问 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/` | **通过**（HTTP 200，全部 39 个静态构建文件与 50/50 网络请求 100% 成功；首屏航拍景深画卷、切换 3D 精模 `?view=3d`、滩头年画印刷机 4 套版目与人间隆回四季画卷均正常渲染；0 控制台报错、0 资源 404；移动端顶栏与模式切换器无遮挡） |
 | TC-12 | v3.1.0 前端性能优化双端验收 | `npm run typecheck && npm run build` + 本地 `http://127.0.0.1:4178/` 桌面 `1440×900` & 移动 `390×844` 实测 | **通过**（首屏 CSS `70.65 KB → 5.07 KB`、首屏 `WorldStage` `133.68 KB → 24.28 KB`；0 Google Fonts 请求、0 控制台错误、38/38 请求 200 OK；MapLibre CSS 按需加载正常；五版滩头年画收藏缩略图压缩为 `data:image/webp` 约 64 KB；移动端 `html.perf-lite` 自动生效） |
 | TC-13 | v3.1.0 腾讯云上海 CloudBase 覆盖上线实测 | 实机访问 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/?v=310` | **通过**（确认加载新版 `index-C6HHynjI.js`、`index-Dcglb3j9.css` 与按需 `LonghuiSpaceTimeMap-DNXtYfB_.css` 均 HTTP 200；0 Google Fonts 请求、0 控制台错误、0 失败请求；首屏航拍景深画卷与时空地图渲染完整） |
+| TC-14 | v3.2.0 双端一体手机壳层 + CloudBase PostgreSQL 真后端全栈实测 | 本机 Android Studio 模拟器（`TianBangBang_API35` / Android 15 / `1080×2400` Chrome via `adb reverse`）+ 内置浏览器桌面端 `1440×900` 双端实测 | **通过**（安卓真机实测通过开场防机翻幕布与实时归乡数加载、SCENE 01 极简单行顶栏 + 横滑峰顶胶囊 + Bottom Sheet + 5 Tab 底栏、SCENE 05 竖屏《海国图志》居中渲染、SCENE 06 四季风物画卷、滩头年画印刷机竖屏触控，以及「山河留墨」弹窗真实写入「滩头镇」打卡与留言点赞并持久化落库腾讯云上海 PostgreSQL；桌面端 17/17 请求 HTTP 200/204、0 控制台报错、宽屏布局不受影响） |
 
 ---
 
@@ -114,6 +126,7 @@ flowchart TD
 
 | 日期 | 版本 | 改动内容 | 涉及文件 | 改动原因 |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | v3.2.0 | 完成同域双端一体移动端 App 级可视化适配与腾讯云上海 CloudBase PostgreSQL 真后端上线准备：① 建成 3 张核心表（`homecoming_stats`/`hometown_guestbook`/`shared_artworks`）、最小 `anon` 权限、RLS 与 3 个原子 RPC，使用独立 `vendor-cloudbase` 懒加载分包零阻塞接入前端；② 新增手机端专属 `MobileShellHUD`（单行顶栏、可折叠 Bottom Sheet、SCENE 01 横滑五境胶囊、单手 5 Tab 栏）、竖屏 3D 相机 FOV/居中自适应、防滑屏画布 `touch-action: none`、微信长按存图提示与防 Chrome 自动机翻 `<meta name="google" content="notranslate" />`；③ 新增「山河留墨」真后端社区弹窗与 `?work=<uuid>` 非遗作品云端直达分享；④ 通过 Android Studio 模拟器（Android 15 `1080×2400`）真机全链路读写截屏与桌面 `1440×900` 回归验收（TC-14），并推送 GitHub | `cloudbase/migrations/20261213195000_longhui_community_schema.sql`, `.env.example`, `src/vite-env.d.ts`, `src/lib/cloudbase.ts`, `src/services/communityService.ts`, `src/hooks/useMobileViewport.ts`, `src/components/mobile/MobileShellHUD.tsx`, `src/components/interactions/CloudCommunityModal.tsx`, `src/components/interactions/MemoryArchiveDrawer.tsx`, `src/components/interactions/HuayaoStitchLab.tsx`, `src/components/interactions/TantouPrintPress.tsx`, `src/components/three/WorldStage.tsx`, `src/components/three/Scene01CloudLonghui.tsx`, `src/components/three/Scene01DepthCinema.tsx`, `src/components/ui/ChapterHUD.tsx`, `src/components/ui/OpeningCurtain.tsx`, `src/store/useJourneyStore.ts`, `src/App.tsx`, `src/index.css`, `index.html`, `vite.config.ts`, `package.json`, `PROJECT_REPORT.md` | 满足用户手机端专属适配、真实后端读写持久化及 Android Studio 模拟器实机验收需求 |
 | 2026-12-13 | v3.1.0 | 落地前端优化建议 P0/P1 核心项与部分 P2 清理（移除阻塞式 Google Fonts、拆分 65.88 KB 地图 CSS、删除 `gsap`、6 大场景 `React.lazy` 分包、指针去高频重渲染、收藏 WebP 缩略图与超配额提示、iOS 陀螺仪权限与滑屏切章、移动端 `.perf-lite` 与半分辨率 Bloom、独立 `dispose()` 与四季贴图错峰预热），并已推送 GitHub（`d4c047c`）与覆盖上线腾讯云上海 CloudBase 公网环境（通过 TC-12 & TC-13 实测） | `index.html`, `package.json`, `vite.config.ts`, `src/index.css`, `src/App.tsx`, `src/store/pointerRef.ts`, `src/store/useJourneyStore.ts`, `src/utils/canvasThumbnail.ts`, `src/components/interactions/maplibre-theme.css`, `LonghuiSpaceTimeMap.tsx`, `HuayaoStitchLab.tsx`, `TantouPrintPress.tsx`, `ValleySoundLab.tsx`, `OpeningCurtain.tsx`, `ChapterHUD.tsx`, `WorldStage.tsx`, `CinematicPostFX.tsx`, `Scene01CloudLonghui.tsx`, `Scene01DepthCinema.tsx`, `Scene02HuayaoMountain.tsx`, `Scene06HumanLonghui.tsx`, `Scene06DepthCinema.tsx`, `docs/FRONTEND_OPTIMIZATION.md`, `PROJECT_REPORT.md` | 落地前端审阅建议并同步全链路发布，根治国内首屏字体超时白屏、显著压缩首屏体积、消除高频重渲染并全面提升移动端流畅度与存储可靠性 |
 | 2026-12-13 | v3.0.2-doc | 通读前端源码与构建产物，新增前端优化建议文档（按 P0/P1/P2 列出国内字体阻塞、地图 CSS 进首屏、指针状态高频重渲染、收藏 dataURL 超配额、backdrop-filter 合成开销、自适应画质、切章卡顿、iOS 陀螺仪权限、资源缓存与工程规范等问题及落地顺序）；本次未改动代码 | `docs/FRONTEND_OPTIMIZATION.md`, `PROJECT_REPORT.md` | 用户要求审阅前端并给出优化建议 |
 | 2026-12-11 | v3.0.2 | 将全部 39 个静态构建产物完整部署至腾讯云中国站上海 CloudBase 体验版环境（`square-skunk-d0gab3zbhc73fea03`）静态网站托管，上线国内免梯子公网地址 `https://square-skunk-d0gab3zbhc73fea03-1558121591.tcloudbaseapp.com/` 并完成桌面/移动双端全链路公网实测（TC-11 全项通过） | `PROJECT_REPORT.md` | 解决国际站 `*.edgeone.dev` 国内需挂梯子的问题，确保亲友在手机与电脑端可直接流畅访问 |

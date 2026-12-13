@@ -341,9 +341,9 @@ export const CloudCommunityModal: React.FC = () => {
           >
             {/* 头部 */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#D9B47E', letterSpacing: '0.16em' }}>
-                  <Cloud size={13} /> 腾讯云 CLOUDBASE POSTGRESQL 实时同步
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#D9B47E', letterSpacing: '0.12em' }}>
+                  <Cloud size={13} style={{ flexShrink: 0 }} /> CLOUDBASE POSTGRESQL 实时同步
                 </div>
                 <h2 className="font-cn-serif" style={{ margin: '4px 0 2px', fontSize: 'clamp(20px, 4.2vw, 26px)' }}>
                   山河留墨 · 故人同频
@@ -352,17 +352,22 @@ export const CloudCommunityModal: React.FC = () => {
                   累计已有 <strong style={{ color: '#F2EBE0' }}>{totalVisits || '—'}</strong> 次归乡足迹点亮雪峰山河
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 6 }}>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                 <button
                   type="button"
                   className="btn-editorial"
-                  style={{ padding: '7px 10px' }}
+                  style={{ padding: '7px 10px', flexShrink: 0 }}
                   onClick={() => void loadAll()}
                   aria-label="刷新云端数据"
                 >
                   <RefreshCw size={14} />
                 </button>
-                <button type="button" className="btn-editorial" onClick={closeCommunityModal}>
+                <button
+                  type="button"
+                  className="btn-editorial"
+                  style={{ padding: '7px 11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                  onClick={closeCommunityModal}
+                >
                   <X size={15} /> 关闭
                 </button>
               </div>

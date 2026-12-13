@@ -102,8 +102,11 @@ function CameraAndAtmosphereRig() {
     // 竖屏手机自适应视野与机位后撤，避免三维山峰、织锦与古籍在窄屏被左右裁切
     const aspect = size.width / Math.max(1, size.height);
     const isPortrait = aspect < 0.86;
-    const portraitZBoost = isPortrait ? (isCinemaMode ? 1.15 : 3.2) : 0;
-    const portraitYShift = isPortrait ? (isCinemaMode ? -0.15 : 0.45) : 0;
+    const isWeiyuanPortrait = isPortrait && activeScene === 'weiyuan-world';
+    const portraitZBoost = isPortrait ? (isCinemaMode ? 1.15 : isWeiyuanPortrait ? 4.0 : 3.2) : 0;
+    const portraitYShift = isPortrait ? (isCinemaMode ? -0.15 : isWeiyuanPortrait ? 0.55 : 0.45) : 0;
+    const portraitPosXShift = isWeiyuanPortrait ? 0.55 : 0;
+    const portraitLookXShift = isWeiyuanPortrait ? 1.05 : 0;
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const desiredFov = isPortrait ? (isCinemaMode ? 50 : 58) : 46;
@@ -118,13 +121,13 @@ function CameraAndAtmosphereRig() {
     const py = pointerNdcRef.y * (isCinemaMode ? 0.28 : 0.58) * parallaxFactor;
 
     targetPos.set(
-      anchor.pos[0] + anchor.zoomPush[0] * depth + px,
+      anchor.pos[0] + anchor.zoomPush[0] * depth + px + portraitPosXShift,
       anchor.pos[1] + anchor.zoomPush[1] * depth + py + portraitYShift,
       anchor.pos[2] + anchor.zoomPush[2] * depth + portraitZBoost,
     );
 
     targetLook.set(
-      anchor.lookAt[0] + px * (isCinemaMode ? 0.18 : 0.32),
+      anchor.lookAt[0] + px * (isCinemaMode ? 0.18 : 0.32) + portraitLookXShift,
       anchor.lookAt[1] + py * (isCinemaMode ? 0.14 : 0.25),
       anchor.lookAt[2],
     );
