@@ -1,11 +1,13 @@
 export const woodblockInkVertexShader = /* glsl */ `
+  uniform sampler2D uPlateMap;
+  uniform float uHasMap;
   varying vec2 vUv;
   varying vec3 vNormal;
 
   void main() {
     vUv = uv;
     vNormal = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, .026 * uHasMap * (1.0 - smoothstep(.28,.8,dot(texture2D(uPlateMap,vec2(1.-uv.x,uv.y)).rgb,vec3(.299,.587,.114)))),1.);
   }
 `;
 
@@ -56,8 +58,8 @@ export const woodblockInkFragmentShader = /* glsl */ `
       float carveEdge = clamp((lumR - lum) * 2.8 + (lumU - lum) * 2.2, -0.35, 0.65);
 
       // 非纸底图案区域即凸起雕版刀脊（阳刻），蘸饱浓墨与朱砂颜料
-      float raised = smoothstep(0.80, 0.28, lum);
-      float deepInk = smoothstep(0.42, 0.12, lum);
+      float raised = 1. - smoothstep(0.28, 0.80, lum);
+      float deepInk = 1. - smoothstep(0.12, 0.42, lum);
 
       // 凹陷铲空处露温润深褐梨木底色，凸起刀脊带湿润朱砂与松烟浓墨光泽
       vec3 inkTint = mix(uPigmentColor * 0.92, vec3(0.11, 0.08, 0.07), deepInk * 0.72);
@@ -72,6 +74,8 @@ export const woodblockInkFragmentShader = /* glsl */ `
     }
 
     float light = 0.68 + 0.42 * max(dot(vNormal, normalize(vec3(0.45, 0.85, 0.55))), 0.0);
-    gl_FragColor = vec4(col * light, 1.0);
+    gl_FragColor = vec4(col * light * 1.52, 1.0);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
   }
 `;

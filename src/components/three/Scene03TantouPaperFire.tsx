@@ -1,11 +1,45 @@
+import { Model, Solid, ease, tint } from './craft/Model';
+import { Studio } from './craft/Studio';
+
+function rack() {
+  const m = new Model();
+  for (const s of [-1, 1]) {
+    m.box([s * 1.16, 1.96, 0], [0.13, 3.92, 0.15], '#633b20');
+    m.box([0, 1.87 + s * 1.71, 0], [2.42, 0.116, 0.143], '#935e33');
+    m.box([s * 1.16, 0.07, 0], [0.32, 0.14, 1.04], '#50321e');
+    m.beam([s * 1.16, 0.06, 0.48], [s * 1.16, 0.74, 0], 0.067, 0.078, '#714528');
+  }
+  for (let i = 0; i < 62; i++)
+    m.rod(
+      [-1.11, 0.245 + i * 0.053, 0],
+      [1.11, 0.245 + i * 0.053, 0],
+      0.022,
+      tint('#b1864a', 0.61 + 0.58 * m.rand()),
+      0.022,
+      7,
+    );
+  for (let i = -3; i <= 3; i++)
+    for (const s of [-1, 1])
+      m.rod([i * 0.314, 0.14, s * 0.025], [i * 0.314, 3.61, s * 0.025], 0.012, '#5e4126');
+  return m.build();
+}
+function mount() {
+  const m = new Model();
+  for (const x of [-1.21, 1.21]) {
+    m.box([x, 0.04, -1.018], [0.18, 0.08, 0.29], '#65371f');
+    m.rod([x - 0.087, 0.064, -0.96], [x + 0.087, 0.064, -0.96], 0.077, '#ae7943', 0.077, 16);
+    m.rod([x, 0.03, -1.27], [x, 2.36, -1.27], 0.053, '#744321');
+    m.beam([x, 0, -1.36], [x, 0.72, -1.1], 0.087, 0.083, '#57351e');
+  }
+  m.rod([-1.25, 0.048, -1.104], [1.25, 0.048, -1.104], 0.031, '#523522');
+  m.rod([-1.05, 2.33, -1.27], [1.05, 2.33, -1.27], 0.087, '#673e29');
+  return m.build();
+}
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { xuanPaperFragmentShader, xuanPaperVertexShader } from '../../shaders/xuanPaperShader';
-import {
-  woodblockInkFragmentShader,
-  woodblockInkVertexShader,
-} from '../../shaders/woodblockInkShader';
+import { woodblockInkFragmentShader, woodblockInkVertexShader } from '../../shaders/woodblockInkShader';
 import { useJourneyStore } from '../../store/useJourneyStore';
 import { TANTOU_PLATES } from '../../data/tantouPrints';
 import { soundEngine } from '../../audio/SoundEngine';
@@ -16,14 +50,13 @@ export const Scene03TantouPaperFire: React.FC = () => {
   const setActiveLab = useJourneyStore((s) => s.setActiveLab);
   const plateIdx = useJourneyStore((s) => s.selectedTantouPlateIndex);
 
-  const [stamping, setStamping] = useState(false);
-  const [stampPasses, setStampPasses] = useState(1);
+  const passes = useRef(0);
+  const phase = useRef(1);
 
   const paperMatRef = useRef<THREE.ShaderMaterial>(null);
   const deskPaperMatRef = useRef<THREE.ShaderMaterial>(null);
   const woodMatRef = useRef<THREE.ShaderMaterial>(null);
   const blockGroupRef = useRef<THREE.Group>(null);
-  const emberRef = useRef<THREE.Points>(null);
 
   const activePlate = TANTOU_PLATES[plateIdx] || TANTOU_PLATES[0];
 
@@ -103,7 +136,8 @@ export const Scene03TantouPaperFire: React.FC = () => {
       }
     });
 
-    setStampPasses(1);
+    passes.current = 0;
+    phase.current = 1;
     return () => {
       active = false;
       if (loadedTex) loadedTex.dispose();
@@ -116,134 +150,93 @@ export const Scene03TantouPaperFire: React.FC = () => {
     };
   }, [fallbackTex]);
 
-  const emberCount = quality === 'low' ? 180 : 520;
-  const emberPos = useMemo(() => {
-    const arr = new Float32Array(emberCount * 3);
-    for (let i = 0; i < emberCount; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 14;
-      arr[i * 3 + 1] = -1.5 + Math.random() * 7;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 10;
+  const bamboo = useMemo(rack, []),
+    support = useMemo(mount, []);
+  const contacted = useRef(false);
+  useFrame(({ clock }, delta) => {
+    const time = reducedMotion ? 0 : clock.elapsedTime;
+    const u = (phase.current = Math.min(
+      1,
+      phase.current + Math.min(0.05, delta) / (reducedMotion ? 0.32 : 1.46),
+    ));
+    const press = ease(u / 0.36) * (1 - ease((u - 0.59) / 0.41));
+    if (blockGroupRef.current) blockGroupRef.current.rotation.x = -Math.PI / 2 - (1 - press) * 1.31;
+    if (u >= 0.36 && !contacted.current && u < 1) {
+      contacted.current = true;
+      passes.current = (passes.current % 4) + 1;
+      soundEngine.playWoodblockPress(0.88);
     }
-    return arr;
-  }, [emberCount]);
-
-  const stampAnimRef = useRef(0);
-
-  useFrame((state, rawDelta) => {
-    const t = reducedMotion ? 0 : state.clock.getElapsedTime();
-    const dt = Math.min(rawDelta, 0.05);
-
-    stampAnimRef.current = THREE.MathUtils.lerp(
-      stampAnimRef.current,
-      stamping ? 1 : 0,
-      1 - Math.exp(-9 * dt),
-    );
-
-    if (paperMatRef.current) {
-      paperMatRef.current.uniforms.uTime.value = t;
-      paperMatRef.current.uniforms.uInkSpread.value = 0.92 + stampAnimRef.current * 0.08;
-    }
+    if (woodMatRef.current) woodMatRef.current.uniforms.uPressIntensity.value = 0.78 + 0.22 * press;
+    if (paperMatRef.current) paperMatRef.current.uniforms.uTime.value = time;
     if (deskPaperMatRef.current) {
-      deskPaperMatRef.current.uniforms.uTime.value = t;
-      const targetReveal = Math.min(1, 0.34 + stampPasses * 0.22 + stampAnimRef.current * 0.14);
-      deskPaperMatRef.current.uniforms.uInkSpread.value = THREE.MathUtils.lerp(
-        deskPaperMatRef.current.uniforms.uInkSpread.value,
-        targetReveal,
-        1 - Math.exp(-6 * dt),
-      );
-    }
-    if (woodMatRef.current) {
-      woodMatRef.current.uniforms.uTime.value = t;
-      woodMatRef.current.uniforms.uPressIntensity.value = 0.65 + stampAnimRef.current * 0.35;
-    }
-    if (blockGroupRef.current) {
-      // 点击木版模拟下压拓印到案台竹宣纸的真实落版回弹动作
-      const hoverFloat = reducedMotion ? 0 : Math.sin(t * 0.9) * 0.045;
-      blockGroupRef.current.position.y = 0.78 - stampAnimRef.current * 0.95 + hoverFloat;
-      blockGroupRef.current.rotation.x = stampAnimRef.current * -0.22;
-      if (!reducedMotion) {
-        blockGroupRef.current.rotation.y = Math.sin(t * 0.32) * 0.09 * (1 - stampAnimRef.current);
-      }
-    }
-    if (emberRef.current && !reducedMotion) {
-      emberRef.current.position.y = Math.sin(t * 0.35) * 0.25;
-      emberRef.current.rotation.y = t * 0.04;
+      const ink = deskPaperMatRef.current.uniforms.uInkSpread;
+      const target = passes.current ? 0.32 + 0.17 * passes.current : 0;
+      ink.value = passes.current ? THREE.MathUtils.damp(ink.value, target, 18, delta) : 0;
     }
   });
-
   const handleStampClick = () => {
-    setStamping(true);
-    setStampPasses((p) => (p >= 4 ? 1 : p + 1));
-    soundEngine.playWoodblockPress(0.88);
-    window.setTimeout(() => setStamping(false), 380);
+    if (phase.current === 1) {
+      phase.current = 0;
+      contacted.current = false;
+    }
   };
-
   return (
     <group>
-      {/* 暖色工坊主灯与火光 */}
-      <pointLight position={[0, 3.8, 3.2]} color="#ffcb8e" intensity={2.1} distance={18} />
-      <pointLight position={[-4.2, 2.0, 2.0]} color="#e0704a" intensity={1.35} distance={14} />
-
-      {/* 左侧悬垂手工竹宣纸（高清滩头年画正印成品 + 水平横挂木轴） */}
-      <group position={[-2.55, 1.92, -0.55]} rotation={[0, 0.3, 0]}>
-        <mesh position={[0, 1.98, 0.03]} rotation={[0, 0, Math.PI / 2]}>
-          <cylinderGeometry args={[0.048, 0.048, 3.25, 12]} />
-          <meshStandardMaterial color="#593a24" roughness={0.82} />
-        </mesh>
+      <Studio kind="ink" />
+      <group position={[2.51, -0.44, -0.83]} rotation-y={-0.33}>
+        <Solid geo={bamboo} />
+      </group>
+      <group position={[0, -0.43, 0]}>
+        <Solid geo={support} />
+      </group>
+      <group position={[-2.79, 1.96, -1.72]} rotation-y={0.28}>
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[0, 1.98 * s, 0.03]} rotation-z={Math.PI / 2}>
+            <cylinderGeometry args={[0.057, 0.057, 3.28, 14]} />
+            <meshStandardMaterial color="#834421" />
+          </mesh>
+        ))}
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 1.36, 3.95, 0]}>
+            <cylinderGeometry args={[0.013, 0.013, 4, 6]} />
+            <meshStandardMaterial color="#975426" />
+          </mesh>
+        ))}
         <mesh>
-          <planeGeometry args={[2.95, 3.93, 28, 32]} />
+          <planeGeometry args={[2.95, 3.93, 36, 48]} />
           <shaderMaterial
             ref={paperMatRef}
             vertexShader={xuanPaperVertexShader}
             fragmentShader={xuanPaperFragmentShader}
             uniforms={paperUniforms}
-            transparent
             side={THREE.DoubleSide}
           />
         </mesh>
       </group>
-
-      {/* 右侧古法抄纸竹帘与晾纸架意象 */}
-      <group position={[3.55, 1.45, -1.1]} rotation={[0, -0.34, 0.03]}>
-        <mesh>
-          <boxGeometry args={[2.55, 3.45, 0.07]} />
-          <meshStandardMaterial color="#59402a" roughness={0.86} />
-        </mesh>
-        {Array.from({ length: 16 }, (_, i) => (
-          <mesh key={i} position={[0, -1.55 + i * 0.205, 0.05]}>
-            <boxGeometry args={[2.38, 0.024, 0.02]} />
-            <meshStandardMaterial color="#ba945d" roughness={0.72} />
-          </mesh>
-        ))}
-      </group>
-
-      {/* 中央厚重工坊老木案台 */}
-      <mesh position={[0, -0.62, 0.45]}>
-        <boxGeometry args={[6.6, 0.36, 3.8]} />
-        <meshStandardMaterial color="#2a1d16" roughness={0.86} />
-      </mesh>
-
-      {/* 案台上的天应石粉竹宣底纸（随木版点击按压逐层显影正像高清年画） */}
-      <mesh position={[0, -0.43, 0.48]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[2.25, 3.0, 8, 8]} />
+      <mesh position={[0, -0.43, 0.48]} rotation-x={-Math.PI / 2} name="宣纸">
+        <planeGeometry args={[2.25, 3, 8, 8]} />
         <shaderMaterial
           ref={deskPaperMatRef}
           vertexShader={xuanPaperVertexShader}
           fragmentShader={xuanPaperFragmentShader}
           uniforms={deskPaperUniforms}
-          transparent
         />
       </mesh>
-
-      {/* 悬浮可按压老梨木雕版（真实水平镜像反刻浮雕 + 朱砂松烟墨光泽） */}
       <group
         ref={blockGroupRef}
-        position={[0, 0.78, 0.48]}
+        name="雕版"
+        position={[0, -0.43, -0.96]}
         onClick={handleStampClick}
         onDoubleClick={() => setActiveLab('print')}
       >
-        <mesh rotation={[-Math.PI / 2 + 0.28, 0, 0]}>
+        <mesh position={[0, -1.44, 0.13]}>
           <boxGeometry args={[2.16, 2.88, 0.2]} />
+          <meshStandardMaterial color="#714028" roughness={0.72} />
+        </mesh>
+        <mesh position={[0, -1.44, 0.026]} rotation-y={Math.PI}>
+          <planeGeometry
+            args={[2.16, 2.88, quality === 'low' ? 60 : 144, quality === 'low' ? 80 : 192]}
+          />
           <shaderMaterial
             ref={woodMatRef}
             vertexShader={woodblockInkVertexShader}
@@ -251,22 +244,23 @@ export const Scene03TantouPaperFire: React.FC = () => {
             uniforms={woodUniforms}
           />
         </mesh>
+        {[-1, 1].map((s) => (
+          <group key={s}>
+            <mesh position={[s * 1.094, -1.44, 0.119]}>
+              <boxGeometry args={[0.038, 2.88, 0.222]} />
+              <meshStandardMaterial color="#9c6638" />
+            </mesh>
+            <mesh position={[s * 0.41, -2.64, 0.32]}>
+              <boxGeometry args={[0.106, 0.128, 0.23]} />
+              <meshStandardMaterial color="#592e1b" />
+            </mesh>
+          </group>
+        ))}
+        <mesh position={[0, -2.64, 0.44]} rotation-z={Math.PI / 2}>
+          <cylinderGeometry args={[0.061, 0.061, 1.02, 16]} />
+          <meshStandardMaterial color="#825438" />
+        </mesh>
       </group>
-
-      {/* 纸屑与朱砂火星粒子 */}
-      <points ref={emberRef}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[emberPos, 3]} />
-        </bufferGeometry>
-        <pointsMaterial
-          color="#e4874c"
-          size={0.07}
-          transparent
-          opacity={0.68}
-          sizeAttenuation
-          depthWrite={false}
-        />
-      </points>
     </group>
   );
 };

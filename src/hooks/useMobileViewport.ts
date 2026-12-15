@@ -14,7 +14,7 @@ function readViewport(): MobileViewportInfo {
   const width = window.innerWidth;
   const height = window.innerHeight;
   return {
-    isMobile: width < 768,
+    isMobile: width < 768 || (width <= 1100 && height > width),
     isPortrait: height > width,
     width,
     height,

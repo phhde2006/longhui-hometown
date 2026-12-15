@@ -58,6 +58,7 @@ class LonghuiSoundEngine {
   private customAudioName: string | null = null;
 
   // 麦克风流
+  private micRequest = 0;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private micEchoGain: GainNode | null = null;
@@ -593,9 +594,7 @@ class LonghuiSoundEngine {
   }
 
   /** 导入并本地播放用户的真实授权山歌/乡音音频（不上传服务器，直连峡谷混响与 3D 频谱） */
-  public async playUserLocalAudio(
-    file: File,
-  ): Promise<{ ok: boolean; name?: string; error?: string }> {
+  public async playUserLocalAudio(file: File): Promise<{ ok: boolean; name?: string; error?: string }> {
     try {
       const ctx = this.ensureContext();
       if (!ctx || !this.presetBusGain || !this.canyonConvolver) {
@@ -663,7 +662,8 @@ class LonghuiSoundEngine {
     return this.customAudioName;
   }
 
-  public async startMicrophone(): Promise<{ ok: boolean; error?: string }> {
+  public async startMicrophone(): Promise<{ ok: boolean; error?: string; cancelled?: boolean }> {
+    const request = ++this.micRequest;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       return { ok: false, error: '当前浏览器不支持麦克风采集，请使用预设声景体验。' };
     }
@@ -674,13 +674,18 @@ class LonghuiSoundEngine {
       }
       if (ctx.state === 'suspended') await ctx.resume();
 
+      if (request !== this.micRequest) return { ok: false, cancelled: true };
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
         },
       });
-      this.stopMicrophone();
+      if (request !== this.micRequest) {
+        stream.getTracks().forEach((track) => track.stop());
+        return { ok: false, cancelled: true };
+      }
+      this.disconnectInput();
       this.micStream = stream;
       this.micSource = ctx.createMediaStreamSource(stream);
       this.micEchoGain = ctx.createGain();
@@ -693,6 +698,8 @@ class LonghuiSoundEngine {
       this.micEchoGain.connect(this.echoDelay);
       return { ok: true };
     } catch {
+      if (request !== this.micRequest) return { ok: false, cancelled: true };
+      this.disconnectInput();
       return {
         ok: false,
         error: '麦克风权限未授权或设备不可用。你仍可随时播放预设真实声景或导入本地山歌音频。',
@@ -701,6 +708,10 @@ class LonghuiSoundEngine {
   }
 
   public stopMicrophone() {
+    this.micRequest++;
+    this.disconnectInput();
+  }
+  private disconnectInput() {
     if (this.micSource) {
       this.micSource.disconnect();
       this.micSource = null;
@@ -821,22 +832,14 @@ class LonghuiSoundEngine {
   }
 
   public getFrequencyData(): Uint8Array {
-    if (
-      this.analyser &&
-      this.ctx &&
-      this.ctx.state === 'running' &&
-      (!this.muted || this.micActive())
-    ) {
+    if (this.analyser && this.ctx && this.ctx.state === 'running' && (!this.muted || this.micActive())) {
       this.analyser.getByteFrequencyData(this.freqBins);
       return this.freqBins;
     }
     const t = performance.now() * 0.0018;
     for (let i = 0; i < this.freqBins.length; i++) {
       const wave =
-        Math.sin(t + i * 0.22) * 14 +
-        Math.cos(t * 1.4 - i * 0.13) * 10 +
-        24 +
-        this.simulatedEnergy * 28;
+        Math.sin(t + i * 0.22) * 14 + Math.cos(t * 1.4 - i * 0.13) * 10 + 24 + this.simulatedEnergy * 28;
       this.freqBins[i] = Math.max(4, Math.min(255, Math.floor(wave)));
     }
     this.simulatedEnergy *= 0.96;
@@ -844,12 +847,7 @@ class LonghuiSoundEngine {
   }
 
   public getTimeDomainData(): Uint8Array {
-    if (
-      this.analyser &&
-      this.ctx &&
-      this.ctx.state === 'running' &&
-      (!this.muted || this.micActive())
-    ) {
+    if (this.analyser && this.ctx && this.ctx.state === 'running' && (!this.muted || this.micActive())) {
       this.analyser.getByteTimeDomainData(this.timeBins);
       return this.timeBins;
     }

@@ -56,9 +56,9 @@ const CAMERA_ANCHORS: Record<SceneId, CameraAnchor> = {
     zoomPush: [0, -0.5, -2.8],
   },
   'valley-echo': {
-    pos: [0, 4.9, 14.2],
-    lookAt: [0, 1.1, -2.2],
-    zoomPush: [0, -1.2, -5.2],
+    pos: [0, 1.95, 11.2],
+    lookAt: [0, 1.35, -2.2],
+    zoomPush: [0, -0.71, -5.2],
   },
   'weiyuan-world': {
     pos: [0.35, 2.25, 8.9],
@@ -93,8 +93,7 @@ function CameraAndAtmosphereRig() {
     const dt = Math.min(rawDelta, 0.05);
     const depth = useJourneyStore.getState().sceneDepthProgress;
     const isCinemaMode =
-      visualEngine === 'cinema-d' &&
-      (activeScene === 'cloud-longhui' || activeScene === 'human-longhui');
+      visualEngine === 'cinema-d' && (activeScene === 'cloud-longhui' || activeScene === 'human-longhui');
 
     const anchor = isCinemaMode ? CINEMA_CAMERA_ANCHOR : CAMERA_ANCHORS[activeScene];
     const meta = SCENE_MAP[activeScene];
@@ -103,10 +102,37 @@ function CameraAndAtmosphereRig() {
     const aspect = size.width / Math.max(1, size.height);
     const isPortrait = aspect < 0.86;
     const isWeiyuanPortrait = isPortrait && activeScene === 'weiyuan-world';
-    const portraitZBoost = isPortrait ? (isCinemaMode ? 1.15 : isWeiyuanPortrait ? 4.0 : 3.2) : 0;
+    const narrow = isPortrait && aspect < 0.6;
+    const showYard =
+      narrow &&
+      !isCinemaMode &&
+      activeScene === 'human-longhui' &&
+      useJourneyStore.getState().season !== 'winter';
+    const portraitZBoost = !isPortrait
+      ? 0
+      : isCinemaMode
+        ? 1.15
+        : isWeiyuanPortrait
+          ? 5.25
+          : activeScene === 'huayao-mountain'
+            ? 4.05
+            : activeScene === 'tantou-paper-fire' && narrow
+              ? 6.34
+              : showYard
+                ? 2.85
+                : 3.2;
     const portraitYShift = isPortrait ? (isCinemaMode ? -0.15 : isWeiyuanPortrait ? 0.55 : 0.45) : 0;
-    const portraitPosXShift = isWeiyuanPortrait ? 0.55 : 0;
-    const portraitLookXShift = isWeiyuanPortrait ? 1.05 : 0;
+    const portraitPosXShift = isWeiyuanPortrait ? 0.55 : showYard ? -0.4 : 0;
+    const portraitLookXShift = isWeiyuanPortrait
+      ? 1.05
+      : showYard
+        ? -1.25 + depth * 1.15
+        : narrow && activeScene === 'tantou-paper-fire'
+          ? -0.32
+          : 0;
+    const bookView = activeScene === 'weiyuan-world' && !isPortrait;
+    const panelOpen = bookView && !useJourneyStore.getState().narrativeCollapsed;
+    const bookOffset = panelOpen ? 0.8 - 0.18 * depth : 0;
 
     if (camera instanceof THREE.PerspectiveCamera) {
       const desiredFov = isPortrait ? (isCinemaMode ? 50 : 58) : 46;
@@ -123,12 +149,12 @@ function CameraAndAtmosphereRig() {
     targetPos.set(
       anchor.pos[0] + anchor.zoomPush[0] * depth + px + portraitPosXShift,
       anchor.pos[1] + anchor.zoomPush[1] * depth + py + portraitYShift,
-      anchor.pos[2] + anchor.zoomPush[2] * depth + portraitZBoost,
+      anchor.pos[2] + anchor.zoomPush[2] * depth + portraitZBoost + (bookView ? 0.36 + 0.61 * depth : 0),
     );
 
     targetLook.set(
-      anchor.lookAt[0] + px * (isCinemaMode ? 0.18 : 0.32) + portraitLookXShift,
-      anchor.lookAt[1] + py * (isCinemaMode ? 0.14 : 0.25),
+      anchor.lookAt[0] + px * (isCinemaMode ? 0.18 : 0.32) + portraitLookXShift - bookOffset,
+      anchor.lookAt[1] + py * (isCinemaMode ? 0.14 : 0.25) - (bookView ? 0.78 * depth : 0),
       anchor.lookAt[2],
     );
 
@@ -137,7 +163,18 @@ function CameraAndAtmosphereRig() {
     currentLookAt.current.lerp(targetLook, smooth);
     camera.lookAt(currentLookAt.current);
 
-    targetBgColor.set(isCinemaMode ? '#0d1012' : meta.fogColor);
+    const season = useJourneyStore.getState().season;
+    const haze =
+      activeScene === 'cloud-longhui'
+        ? '#e1d6be'
+        : activeScene === 'human-longhui'
+          ? season === 'winter'
+            ? '#42546b'
+            : season === 'autumn' ? '#ecd4ac' : '#c2d8cf'
+          : activeScene === 'valley-echo'
+            ? '#a6c4bc'
+            : meta.fogColor;
+    targetBgColor.set(isCinemaMode ? '#0d1012' : haze);
     if (scene.background instanceof THREE.Color) {
       scene.background.lerp(targetBgColor, smooth * 0.9);
     } else {
@@ -145,7 +182,13 @@ function CameraAndAtmosphereRig() {
     }
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.lerp(targetBgColor, smooth * 0.9);
-      const targetDensity = isCinemaMode ? 0.006 : activeScene === 'cloud-longhui' ? 0.034 : 0.027;
+      const targetDensity = isCinemaMode
+        ? 0.006
+        : activeScene === 'cloud-longhui'
+          ? 0.021
+          : activeScene === 'human-longhui'
+            ? 0.019
+            : 0.027;
       scene.fog.density = THREE.MathUtils.lerp(scene.fog.density, targetDensity, smooth);
     }
   });
@@ -154,6 +197,7 @@ function CameraAndAtmosphereRig() {
 }
 
 function ActiveChapterContent() {
+  const narrow=useThree(s=>s.size.width<768);
   const activeScene = useJourneyStore((s) => s.activeScene);
   const visualEngine = useJourneyStore((s) => s.visualEngine);
   const quality = useJourneyStore((s) => s.quality);
@@ -163,7 +207,16 @@ function ActiveChapterContent() {
   return (
     <>
       <ambientLight intensity={0.64} color={meta.ambientLight} />
-      <directionalLight position={[12, 18, 9]} intensity={1.35} color="#f5e6cf" />
+      <directionalLight
+        position={[12, 18, 9]}
+        intensity={
+          visualEngine === 'cinema-d' &&
+          (activeScene === 'cloud-longhui' || activeScene === 'human-longhui')
+            ? 1.35
+            : 0.42
+        }
+        color="#f5e6cf"
+      />
       <directionalLight position={[-10, 6, -8]} intensity={0.55} color={meta.themeColor} />
       <fogExp2 attach="fog" args={[meta.fogColor, 0.032]} />
 
@@ -183,7 +236,7 @@ function ActiveChapterContent() {
       </Suspense>
 
       {/* 路线 C 轻量化电影级选择性 Bloom 光晕（仅桌面高画质且未开启减动效时启用，移动端与低画质直出省电） */}
-      {quality === 'high' && !reducedMotion && <CinematicPostFX />}
+      {quality === 'high' && !narrow && !reducedMotion && <CinematicPostFX />}
     </>
   );
 }
@@ -193,8 +246,7 @@ export const WorldStage: React.FC = () => {
   const pageVisible = useJourneyStore((s) => s.pageVisible);
   const setWebglFallback = useJourneyStore((s) => s.setWebglFallback);
 
-  const dpr: [number, number] =
-    quality === 'high' ? [1, 2] : quality === 'medium' ? [1, 1.4] : [1, 1];
+  const dpr: [number, number] = quality === 'high' ? [1, 2] : quality === 'medium' ? [1, 1.4] : [1, 1];
 
   useEffect(() => {
     try {
@@ -223,6 +275,7 @@ export const WorldStage: React.FC = () => {
       aria-label="隆回三维数字故乡主画布"
     >
       <Canvas
+        shadows="soft"
         dpr={dpr}
         camera={{ position: [0, 5.4, 15.5], fov: 46, near: 0.1, far: 140 }}
         frameloop={pageVisible ? 'always' : 'demand'}

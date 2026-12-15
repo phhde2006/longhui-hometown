@@ -26,9 +26,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
   const addMemory = useJourneyStore((s) => s.addMemory);
 
   const [peakEnergy, setPeakEnergy] = useState(0);
-  const [customTrackName, setCustomTrackName] = useState<string | null>(
-    soundEngine.getCustomAudioName(),
-  );
+  const [customTrackName, setCustomTrackName] = useState<string | null>(soundEngine.getCustomAudioName());
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -144,6 +142,17 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
     }
   };
 
+  useEffect(() => {
+    const release = () => {
+      soundEngine.stopMicrophone();
+      setMicState(false, null);
+    };
+    window.addEventListener('pagehide', release);
+    return () => {
+      window.removeEventListener('pagehide', release);
+      release();
+    };
+  }, [setMicState]);
   const handleToggleMic = async () => {
     if (micActive) {
       soundEngine.stopMicrophone();
@@ -152,6 +161,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
     }
     setIsMuted(false);
     const res = await soundEngine.startMicrophone();
+    if (res.cancelled) return;
     if (res.ok) {
       setMicState(true, null);
     } else {
@@ -196,9 +206,9 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
     const label = micActive
       ? '我的山谷原声回声'
       : customTrackName
-      ? `本地乡音 · ${customTrackName}`
-      : '雪峰山自然实录与竹笛峡谷声景';
-    ctx.fillText(`LONGHUI · 山谷回声声纹画作 — ${label}`, 20, out.height - 20);
+        ? '本地乡音'
+        : '雪峰山自然实录与竹笛峡谷声景';
+    ctx.fillText(`LONGHUI · 声纹数字创作 · ${label}`, 20, out.height - 20);
     const a = document.createElement('a');
     a.download = `longhui-valley-echo-${Date.now()}.png`;
     a.href = out.toDataURL('image/png');
@@ -215,10 +225,10 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
       title: micActive
         ? '我的雪峰山谷人声回声'
         : customTrackName
-        ? `本地山歌回声 · ${customTrackName}`
-        : preset
-        ? preset.title
-        : '雪峰峡谷静谧声纹',
+          ? '我的本地乡音声纹'
+          : preset
+            ? preset.title
+            : '雪峰峡谷静谧声纹',
       region: '虎形山大峡谷 · 旺溪瀑布',
       note: micActive
         ? '通过麦克风留存一段在雪峰山数字峡谷激荡的声纹回响。'
@@ -248,7 +258,15 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
           }}
         >
           <div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 10,
+                marginBottom: 6,
+              }}
+            >
               <span className="seal-stamp">交互三 · 高保真自然声景</span>
               <span style={{ fontSize: 12, color: 'var(--mist)' }}>
                 真实自然/竹笛采样 · 3.2s 立体声峡谷卷积混响 · 支持导入本地授权山歌
@@ -260,6 +278,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
           </div>
           <button
             type="button"
+            data-dismiss
             onClick={onClose}
             className="btn-editorial"
             style={{ padding: '8px 12px', whiteSpace: 'nowrap', flexShrink: 0 }}
@@ -277,7 +296,12 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
             overflow: 'hidden',
           }}
         >
-          <canvas ref={canvasRef} width={880} height={320} style={{ width: '100%', height: 'auto', display: 'block' }} />
+          <canvas
+            ref={canvasRef}
+            width={880}
+            height={320}
+            style={{ width: '100%', height: 'auto', display: 'block' }}
+          />
           <div
             style={{
               position: 'absolute',
@@ -298,7 +322,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))',
             gap: 12,
             marginBottom: 16,
           }}
@@ -338,7 +362,14 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
                   <div style={{ fontSize: 11, color: 'var(--mist)', marginTop: 6, lineHeight: 1.55 }}>
                     {preset.lyricsRef}
                   </div>
-                  <div style={{ fontSize: 10, color: 'rgba(184,220,208,0.75)', marginTop: 5, lineHeight: 1.5 }}>
+                  <div
+                    style={{
+                      fontSize: 10,
+                      color: 'rgba(184,220,208,0.75)',
+                      marginTop: 5,
+                      lineHeight: 1.5,
+                    }}
+                  >
                     {preset.licenseNote}
                   </div>
                 </div>
@@ -360,7 +391,7 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
             gap: 12,
             marginBottom: 16,
           }}
@@ -378,12 +409,16 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
             }}
           >
             <div>
-              <div className="font-cn-serif" style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <div
+                className="font-cn-serif"
+                style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 7 }}
+              >
                 <Music2 size={15} color="#E2B26B" />
                 导入本地授权山歌 / 隆回乡音原声
               </div>
               <div style={{ fontSize: 11.5, color: 'var(--xuan-dim)', marginTop: 4, lineHeight: 1.6 }}>
-                支持选入本地 MP3 / WAV / OGG / M4A 音频（纯浏览器本地解码，绝不上传），实时送入雪峰峡谷立体声混响并驱动三维声纹山谷。
+                支持选入本地 MP3 / WAV / OGG / M4A
+                音频（纯浏览器本地解码，绝不上传），实时送入雪峰峡谷立体声混响并驱动三维声纹山谷。
               </div>
               {customTrackName && (
                 <div style={{ fontSize: 11.5, color: '#E2B26B', marginTop: 6 }}>
@@ -437,7 +472,10 @@ export const ValleySoundLab: React.FC<{ onClose: () => void }> = ({ onClose }) =
             }}
           >
             <div>
-              <div className="font-cn-serif" style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 7 }}>
+              <div
+                className="font-cn-serif"
+                style={{ fontSize: 14.5, display: 'flex', alignItems: 'center', gap: 7 }}
+              >
                 <Volume2 size={15} color="#7BC4B1" />
                 对着隆回山谷喊一声，听见峡谷回声
               </div>

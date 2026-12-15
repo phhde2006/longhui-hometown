@@ -72,6 +72,7 @@ export const CinematicPostFX: React.FC = () => {
   // 卸载释放所有离屏帧缓冲，防 GPU 内存泄漏
   useEffect(() => {
     return () => {
+      for (const pass of composer.passes) pass.dispose();
       composer.dispose();
     };
   }, [composer]);

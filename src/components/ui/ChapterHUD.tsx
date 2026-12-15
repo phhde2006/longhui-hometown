@@ -65,7 +65,7 @@ export const ChapterHUD: React.FC = () => {
   return (
     <>
       {/* 顶部电影边缘极简信息条（流式双行，保证移动端多行折行时双引擎切换器永不重叠） */}
-      <header
+      <header className="journey-header"
         style={{
           position: 'fixed',
           top: 0,
@@ -252,8 +252,8 @@ export const ChapterHUD: React.FC = () => {
                   <div style={{ display: 'flex', gap: 5 }}>
                     {(
                       [
-                        ['3d-ac', '实时 3D (A+C)'],
-                        ['cinema-d', '景深画卷 (D)'],
+                        ['3d-ac', '实时三维'],
+                        ['cinema-d', 'AI 画卷'],
                       ] as Array<[VisualEngineMode, string]>
                     ).map(([mode, label]) => (
                       <button
@@ -340,7 +340,7 @@ export const ChapterHUD: React.FC = () => {
                 role="tab"
                 aria-selected={visualEngine === '3d-ac'}
                 onClick={() => setVisualEngine('3d-ac')}
-                title="独立模式一：实时 3D 自由造境（Banana 3 生态植被 + PBR 青瓦民居 + 真实水波与电影光晕）"
+                title="切换为可推进的三维场景"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -361,7 +361,7 @@ export const ChapterHUD: React.FC = () => {
                 }}
               >
                 <Layers size={12} color={visualEngine === '3d-ac' ? '#E8C178' : undefined} />
-                <span>实时 3D 造境 · A+C</span>
+                <span>实时三维</span>
               </button>
 
               <button
@@ -369,7 +369,7 @@ export const ChapterHUD: React.FC = () => {
                 role="tab"
                 aria-selected={visualEngine === 'cinema-d'}
                 onClick={() => setVisualEngine('cinema-d')}
-                title="独立模式二：航拍景深画卷（Banana 3 宽银幕摄影大片 + 深度图三维视差 + 动态流云火雨）"
+                title="基于 AI 再创作图像的景深画卷"
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
@@ -390,7 +390,7 @@ export const ChapterHUD: React.FC = () => {
                 }}
               >
                 <Film size={12} color={visualEngine === 'cinema-d' ? '#E8C178' : undefined} />
-                <span>航拍景深画卷 · D</span>
+                <span>{activeScene==='human-longhui'?'四季':'云海'}画卷 · AI 再创作</span>
               </button>
             </div>
           </div>
@@ -399,7 +399,7 @@ export const ChapterHUD: React.FC = () => {
 
       {/* 右侧电影章节纵尺 */}
       <nav
-        aria-label="隆回六大三维文化场景索引"
+        className="chapter-rail" aria-label="六章导航"
         style={{
           position: 'fixed',
           right: 18,
@@ -416,7 +416,7 @@ export const ChapterHUD: React.FC = () => {
           const active = scene.id === activeScene;
           return (
             <button
-              key={scene.id}
+              key={scene.id} aria-label={scene.cnTitle}
               type="button"
               onClick={() => setActiveScene(scene.id)}
               aria-current={active ? 'step' : undefined}
@@ -428,7 +428,7 @@ export const ChapterHUD: React.FC = () => {
                 border: 'none',
                 padding: '3px 0',
                 cursor: 'pointer',
-                color: active ? '#EFE7D8' : 'rgba(233,225,208,0.48)',
+                color: active ? '#ffda96' : '#ede9dc',
                 transition: 'all 0.25s ease',
               }}
             >
@@ -437,7 +437,7 @@ export const ChapterHUD: React.FC = () => {
                 style={{
                   fontSize: 11,
                   letterSpacing: '0.14em',
-                  opacity: active ? 1 : 0.65,
+                  opacity: active ? 1 : 0.92,
                   textShadow: '0 2px 10px rgba(0,0,0,0.8)',
                 }}
               >

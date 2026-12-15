@@ -67,7 +67,7 @@ export function isCommunityCloudReady(): boolean {
 }
 
 export async function fetchHomecomingStats(): Promise<HomecomingStat[]> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) return [];
   const { data, error } = await rdb
     .from('homecoming_stats')
@@ -82,6 +82,15 @@ export async function fetchHomecomingStats(): Promise<HomecomingStat[]> {
 /**
  * 每次浏览器会话自动记录一次归乡足迹（默认归入「远方故人」或用户所选家乡乡镇）
  */
+let visitState = '';
+function markVisit(state: string) {
+  visitState = state;
+  try {
+    sessionStorage.setItem(VISIT_RECORDED_KEY, state);
+  } catch {
+    /* Session storage unavailable */
+  }
+}
 export async function recordHomecomingVisit(
   township: string = '远方故人',
   force = false,
@@ -89,25 +98,30 @@ export async function recordHomecomingVisit(
   if (!isCloudbaseConfigured()) return null;
   if (!force) {
     try {
-      if (sessionStorage.getItem(VISIT_RECORDED_KEY) === '1') {
-        return null;
-      }
-      sessionStorage.setItem(VISIT_RECORDED_KEY, '1');
+      visitState = sessionStorage.getItem(VISIT_RECORDED_KEY) || visitState;
     } catch {
-      // 忽略受限隐私环境
+      /* in-memory only */
     }
+    if (visitState) return null;
+    markVisit('pending');
   }
-  const count = await callCloudbasePgRpc<number>('record_homecoming_visit', {
-    target_township: township,
-  });
-  return typeof count === 'number' ? count : null;
+  try {
+    const count = await callCloudbasePgRpc<number>('record_homecoming_visit', {
+      target_township: township,
+    });
+    if (!force) markVisit(typeof count === 'number' ? '1' : 'unknown');
+    return typeof count === 'number' ? count : null;
+  } catch (error) {
+    if (!force) markVisit((error as { rejected?: boolean })?.rejected ? '' : 'unknown');
+    throw error;
+  }
 }
 
 export async function fetchGuestbookEntries(
   townshipFilter?: string,
   limit = 30,
 ): Promise<GuestbookEntry[]> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) return [];
   let query = rdb
     .from('hometown_guestbook')
@@ -132,7 +146,7 @@ export async function createGuestbookEntry(payload: {
   message: string;
   sceneTag: SceneId;
 }): Promise<GuestbookEntry> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) {
     throw new Error('云端后端尚未配置，请先填写 CloudBase 环境变量');
   }
@@ -172,15 +186,16 @@ export async function likeGuestbookEntry(id: number): Promise<number> {
 
 export async function fetchSharedArtworks(
   kindFilter?: 'all' | SharedArtworkKind,
-  limit = 24,
+  limit = 12,
+  offset = 0,
 ): Promise<SharedArtwork[]> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) return [];
   let query = rdb
     .from('shared_artworks')
     .select('id,kind,title,creator_name,region,note,image_data_url,likes,created_at')
     .order('created_at', { ascending: false })
-    .limit(limit);
+    .range(offset, offset + limit - 1);
 
   if (kindFilter && kindFilter !== 'all') {
     query = query.eq('kind', kindFilter);
@@ -194,7 +209,7 @@ export async function fetchSharedArtworks(
 }
 
 export async function fetchSharedArtworkById(id: string): Promise<SharedArtwork | null> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) return null;
   const { data, error } = await rdb
     .from('shared_artworks')
@@ -216,7 +231,7 @@ export async function publishSharedArtwork(payload: {
   note: string;
   imageDataUrl: string;
 }): Promise<SharedArtwork> {
-  const rdb = getCloudbaseRdb();
+  const rdb = await getCloudbaseRdb();
   if (!rdb) {
     throw new Error('云端后端尚未配置，无法生成云端分享链接');
   }

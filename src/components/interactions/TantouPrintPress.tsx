@@ -43,6 +43,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
   const [showRefOverlay, setShowRefOverlay] = useState(false);
 
   const [separatedPlate, setSeparatedPlate] = useState<SeparatedWoodblockPlate | null>(null);
+  const [retry, setRetry] = useState(0);
   const [plateLoading, setPlateLoading] = useState(true);
   const [plateError, setPlateError] = useState<string | null>(null);
 
@@ -66,6 +67,10 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
   // 异步载入高清年画并执行前端像素级五版雕版提取
   useEffect(() => {
     let cancelled = false;
+    setSeparatedPlate(null);
+    setImpressions([]);
+    setIsPressing(false);
+    setPressureLevel(0);
     setPlateLoading(true);
     setPlateError(null);
     loadAndSeparateTantouPlate(activePlate.imagePath, 600, 800)
@@ -83,8 +88,9 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
       });
     return () => {
       cancelled = true;
+      if (pressRafRef.current !== null) cancelAnimationFrame(pressRafRef.current);
     };
-  }, [activePlate.imagePath]);
+  }, [activePlate.imagePath, retry]);
 
   // 切换版层时自动推荐传统矿物颜料
   const selectLayer = (layer: WoodblockLayerId) => {
@@ -143,16 +149,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
           if (imp.plateId !== activePlate.id) return;
           ctx.save();
           ctx.translate(imp.offsetX, imp.offsetY);
-          stampSeparatedLayer(
-            ctx,
-            separatedPlate,
-            imp.layer,
-            imp.color,
-            w,
-            h,
-            imp.pressure,
-            false,
-          );
+          stampSeparatedLayer(ctx, separatedPlate, imp.layer, imp.color, w, h, imp.pressure, false);
           ctx.restore();
         });
 
@@ -296,14 +293,20 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
         layer,
         color: colors[layer],
         // 保留 1~1.5px 真实手工套印微距错位韵味，主墨版精确归零
-        offsetX: layer === 'keyline' ? 0 : (idx % 2 === 0 ? 1.4 : -1.2),
+        offsetX: layer === 'keyline' ? 0 : idx % 2 === 0 ? 1.4 : -1.2,
         offsetY: layer === 'keyline' ? 0 : (idx - 2) * 0.8,
         pressure: layer === 'keyline' ? 0.96 : 0.9,
       })),
     );
   };
 
+  const ready =
+    !!separatedPlate &&
+    !plateLoading &&
+    impressions.length > 0 &&
+    impressions.every((imp) => imp.plateId === activePlate.id);
   const handleExport = () => {
+    if (!ready) return;
     renderPressCanvas(true);
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -316,6 +319,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
   };
 
   const handleCollect = () => {
+    if (!ready) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     renderPressCanvas(true);
@@ -326,7 +330,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
       typeLabel: '滩头数字年画',
       title: `数字拓印 · ${activePlate.title}`,
       region: '隆回县滩头镇老街作坊',
-      note: `历经 ${Math.max(1, impressions.length)} 次五版像素级分色木版按压套印完成（原创数字体验作品，致敬滩头木版年画非遗）。`,
+      note: `共压印 ${impressions.length} 次，使用 ${new Set(impressions.map((imp) => imp.layer)).size} / 5 个版层。滩头木版年画数字体验作品。`,
       accentColor: '#C62F25',
       previewDataUrl: preview,
       isDigitalCreation: true,
@@ -353,7 +357,15 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
           }}
         >
           <div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 10,
+                marginBottom: 6,
+              }}
+            >
               <span className="seal-stamp">交互二 · 滩头纸坊五版分色印刷台</span>
               <span style={{ fontSize: 12, color: 'var(--mist)' }}>
                 高清雕版实时五色分版 · 拖拽调位 · 长按棕刷施压渗墨 · 自由重配天然颜料
@@ -365,6 +377,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
           </div>
           <button
             type="button"
+            data-dismiss
             onClick={onClose}
             className="btn-editorial"
             style={{ padding: '8px 12px', whiteSpace: 'nowrap', flexShrink: 0 }}
@@ -376,7 +389,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
             gap: 24,
             alignItems: 'start',
           }}
@@ -463,17 +476,36 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
                   }}
                 >
                   {plateError}
+                  <button type="button" className="btn-editorial" onClick={() => setRetry((v) => v + 1)}>
+                    重试
+                  </button>
                 </div>
               )}
             </div>
 
-            {/* 压力感应木版按压杆 */}
-            <div style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {!ready && !plateLoading && !plateError && (
+              <small role="status">请先压印一版，或一键完成五版，再导出或收藏。</small>
+            )}
+            <div
+              style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 8 }}
+            >
               <button
                 type="button"
                 className="btn-cinnabar"
                 disabled={plateLoading || !separatedPlate}
                 style={{ width: '100%', justifyContent: 'center', padding: '14px 18px', fontSize: 14 }}
+                onKeyDown={(e) => {
+                  if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                    e.preventDefault();
+                    startPressingBlock();
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === ' ' || e.key === 'Enter') {
+                    e.preventDefault();
+                    releasePressBlock();
+                  }
+                }}
                 onPointerDown={startPressingBlock}
                 onPointerUp={releasePressBlock}
                 onPointerLeave={releasePressBlock}
@@ -495,8 +527,18 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
                 />
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--mist)' }}>
-                <span>拖拽宣纸套准偏移：X {paperOffsetX}px / Y {paperOffsetY}px</span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  fontSize: 12,
+                  color: 'var(--mist)',
+                }}
+              >
+                <span>
+                  拖拽宣纸套准偏移：X {paperOffsetX}px / Y {paperOffsetY}px
+                </span>
                 <span>已套印：{impressions.length} 次</span>
               </div>
             </div>
@@ -506,7 +548,9 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {/* 1. 选择年画木版题材 */}
             <div>
-              <div style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}>
+              <div
+                style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}
+              >
                 01 / 选择滩头传统年画版目（支持实时五版像素分色）
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
@@ -528,12 +572,8 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
                       display: 'flex',
                       alignItems: 'center',
                       gap: 10,
-                      border:
-                        plateIdx === idx
-                          ? '1px solid #C62F25'
-                          : '1px solid rgba(233,225,208,0.18)',
-                      background:
-                        plateIdx === idx ? 'rgba(198,47,37,0.18)' : 'rgba(255,255,255,0.03)',
+                      border: plateIdx === idx ? '1px solid #C62F25' : '1px solid rgba(233,225,208,0.18)',
+                      background: plateIdx === idx ? 'rgba(198,47,37,0.18)' : 'rgba(255,255,255,0.03)',
                       color: 'var(--xuan)',
                       cursor: 'pointer',
                     }}
@@ -553,7 +593,9 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
                       <div className="font-cn-serif" style={{ fontSize: 13.5, fontWeight: 600 }}>
                         {p.title}
                       </div>
-                      <div style={{ fontSize: 10.5, color: 'var(--mist)', marginTop: 2 }}>{p.category}</div>
+                      <div style={{ fontSize: 10.5, color: 'var(--mist)', marginTop: 2 }}>
+                        {p.category}
+                      </div>
                     </div>
                   </button>
                 ))}
@@ -578,10 +620,18 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
 
             {/* 2. 选择分色木版顺序 */}
             <div>
-              <div style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}>
+              <div
+                style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}
+              >
                 02 / 选择套色木版（可按传统“先色后墨”或自由创排）
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 6 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))',
+                  gap: 6,
+                }}
+              >
                 {LAYER_LABELS.map((l) => {
                   const printed = impressions.some(
                     (i) => i.plateId === activePlate.id && i.layer === l.id,
@@ -595,9 +645,7 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
                       style={{
                         textAlign: 'left',
                         padding: '8px 10px',
-                        border: active
-                          ? '1px solid var(--gold)'
-                          : '1px solid rgba(233,225,208,0.18)',
+                        border: active ? '1px solid var(--gold)' : '1px solid rgba(233,225,208,0.18)',
                         background: active ? 'rgba(212,170,106,0.16)' : 'rgba(255,255,255,0.02)',
                         color: 'var(--xuan)',
                         cursor: 'pointer',
@@ -615,7 +663,9 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
 
             {/* 3. 选择矿物颜料 */}
             <div>
-              <div style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}>
+              <div
+                style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.12em', marginBottom: 8 }}
+              >
                 03 / 调配天然矿物与植物颜料（支持给任意色版创意改色）
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7 }}>
@@ -682,11 +732,19 @@ export const TantouPrintPress: React.FC<{ onClose: () => void }> = ({ onClose })
               </button>
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, paddingTop: 6, borderTop: '1px solid rgba(233,225,208,0.12)' }}>
-              <button type="button" className="btn-cinnabar" onClick={handleExport}>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 10,
+                paddingTop: 6,
+                borderTop: '1px solid rgba(233,225,208,0.12)',
+              }}
+            >
+              <button type="button" className="btn-cinnabar" disabled={!ready} onClick={handleExport}>
                 <Download size={15} /> 导出高清数字滩头年画 PNG
               </button>
-              <button type="button" className="btn-editorial" onClick={handleCollect}>
+              <button type="button" className="btn-editorial" disabled={!ready} onClick={handleCollect}>
                 <BookmarkPlus size={15} /> 收入「我的隆回记忆」
               </button>
             </div>
