@@ -1,3 +1,6 @@
+import { workshop } from './components/ui/WorkshopBoundary';
+import { useDialogs } from './hooks/useDialogs';
+import { isCloudbaseConfigured } from './lib/cloudbase';
 import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useJourneyStore } from './store/useJourneyStore';
@@ -16,33 +19,30 @@ import { WebGLFallbackView } from './components/ui/WebGLFallbackView';
 const WorldStage = lazy(() =>
   import('./components/three/WorldStage').then((m) => ({ default: m.WorldStage })),
 );
-const HuayaoStitchLab = lazy(() =>
-  import('./components/interactions/HuayaoStitchLab').then((m) => ({ default: m.HuayaoStitchLab })),
+const HuayaoStitchLab = workshop(
+  () => import('./components/interactions/HuayaoStitchLab'),
+  'HuayaoStitchLab',
 );
-const TantouPrintPress = lazy(() =>
-  import('./components/interactions/TantouPrintPress').then((m) => ({
-    default: m.TantouPrintPress,
-  })),
+const TantouPrintPress = workshop(
+  () => import('./components/interactions/TantouPrintPress'),
+  'TantouPrintPress',
 );
-const ValleySoundLab = lazy(() =>
-  import('./components/interactions/ValleySoundLab').then((m) => ({ default: m.ValleySoundLab })),
+const ValleySoundLab = workshop(
+  () => import('./components/interactions/ValleySoundLab'),
+  'ValleySoundLab',
 );
-const MemoryArchiveDrawer = lazy(() =>
-  import('./components/interactions/MemoryArchiveDrawer').then((m) => ({
-    default: m.MemoryArchiveDrawer,
-  })),
+const LonghuiSpaceTimeMap = workshop(
+  () => import('./components/interactions/LonghuiSpaceTimeMap'),
+  'LonghuiSpaceTimeMap',
 );
-const LonghuiSpaceTimeMap = lazy(() =>
-  import('./components/interactions/LonghuiSpaceTimeMap').then((m) => ({
-    default: m.LonghuiSpaceTimeMap,
-  })),
+const MemoryArchiveDrawer = workshop(
+  () => import('./components/interactions/MemoryArchiveDrawer'),
+  'MemoryArchiveDrawer',
 );
-const CloudCommunityModal = lazy(() =>
-  import('./components/interactions/CloudCommunityModal').then((m) => ({
-    default: m.CloudCommunityModal,
-  })),
+const CloudCommunityModal = workshop(
+  () => import('./components/interactions/CloudCommunityModal'),
+  'CloudCommunityModal',
 );
-
 interface WebGLErrorBoundaryProps {
   children: ReactNode;
   onFallback: () => void;
@@ -92,6 +92,7 @@ const StageLoadingVeil: React.FC<{ label?: string }> = ({ label = '正在唤醒�
 );
 
 export function App() {
+  useDialogs();
   const hasEnteredWorld = useJourneyStore((s) => s.hasEnteredWorld);
   const activeScene = useJourneyStore((s) => s.activeScene);
   const activeLab = useJourneyStore((s) => s.activeLab);
@@ -162,6 +163,7 @@ export function App() {
 
   // 2.6 空闲静默同步云端归乡人次（动态懒加载 CloudBase SDK，零首屏阻塞）
   useEffect(() => {
+    if (!isCloudbaseConfigured()) return;
     const timer = window.setTimeout(() => {
       void import('./services/communityService')
         .then(async (svc) => {
@@ -244,7 +246,8 @@ export function App() {
         state.activeLab !== null ||
         state.memoryDrawerOpen ||
         state.sourceModalOpen ||
-        state.communityModalOpen
+        state.communityModalOpen ||
+        state.sharedWorkIdFromUrl
       ) {
         return;
       }
@@ -267,7 +270,10 @@ export function App() {
       if (state.activeScene === 'weiyuan-world') {
         const nextDepth = state.sceneDepthProgress + dir * 0.08;
         adjustSceneDepth(dir * 0.08);
-        const mappedPage = Math.min(3, Math.max(0, Math.floor(Math.max(0, Math.min(0.99, nextDepth)) * 4)));
+        const mappedPage = Math.min(
+          3,
+          Math.max(0, Math.floor(Math.max(0, Math.min(0.99, nextDepth)) * 4)),
+        );
         if (mappedPage !== state.weiyuanPageIndex) {
           setWeiyuanPageIndex(mappedPage);
           soundEngine.playPageTurn();
@@ -291,20 +297,21 @@ export function App() {
 
     const onKeyDown = (e: KeyboardEvent) => {
       const state = useJourneyStore.getState();
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'Escape') {
-        if (state.activeLab) setActiveLab(null);
-        else if (state.communityModalOpen) closeCommunityModal();
-        else if (state.memoryDrawerOpen) setMemoryDrawerOpen(false);
-        else if (state.sourceModalOpen) setSourceModalOpen(false);
+      if (
+        e.isComposing ||
+        e.keyCode === 229 ||
+        e.defaultPrevented ||
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement
+      )
         return;
-      }
       if (
         !state.hasEnteredWorld ||
         state.activeLab ||
         state.memoryDrawerOpen ||
         state.sourceModalOpen ||
-        state.communityModalOpen
+        state.communityModalOpen ||
+        state.sharedWorkIdFromUrl
       ) {
         return;
       }
@@ -338,7 +345,8 @@ export function App() {
         state.activeLab !== null ||
         state.memoryDrawerOpen ||
         state.sourceModalOpen ||
-        state.communityModalOpen
+        state.communityModalOpen ||
+        state.sharedWorkIdFromUrl
       ) {
         return;
       }
@@ -364,7 +372,16 @@ export function App() {
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchend', onTouchEnd);
     };
-  }, [adjustSceneDepth, closeCommunityModal, setActiveLab, setMemoryDrawerOpen, setSourceModalOpen, setWeiyuanPageIndex, stepScene, toggleImmersiveView]);
+  }, [
+    adjustSceneDepth,
+    closeCommunityModal,
+    setActiveLab,
+    setMemoryDrawerOpen,
+    setSourceModalOpen,
+    setWeiyuanPageIndex,
+    stepScene,
+    toggleImmersiveView,
+  ]);
 
   // 6. 自动隐藏收藏提示 Toast
   useEffect(() => {
@@ -374,7 +391,15 @@ export function App() {
   }, [lastCollectedToast, clearToast]);
 
   return (
-    <main style={{ width: '100vw', height: '100dvh', minHeight: '100vh', position: 'relative', overflow: 'hidden' }}>
+    <main
+      style={{
+        width: '100vw',
+        height: '100dvh',
+        minHeight: '100vh',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    >
       {/* 全局三维连续空间舞台（带 WebGL 异常降级保护） */}
       {webglFallback ? (
         <WebGLFallbackView />
@@ -426,12 +451,31 @@ export function App() {
 
       {/* 五大按需加载原创交互实验室 + CloudBase 全栈山河留墨与云画廊 */}
       <Suspense fallback={<StageLoadingVeil label="正在展开文化交互工坊…" />}>
-        {activeLab === 'stitch' && <HuayaoStitchLab onClose={() => setActiveLab(null)} />}
-        {activeLab === 'print' && <TantouPrintPress onClose={() => setActiveLab(null)} />}
-        {activeLab === 'sound' && <ValleySoundLab onClose={() => setActiveLab(null)} />}
-        {activeLab === 'map' && <LonghuiSpaceTimeMap onClose={() => setActiveLab(null)} />}
-        {memoryDrawerOpen && <MemoryArchiveDrawer />}
-        {(communityModalOpen || sharedWorkIdFromUrl) && <CloudCommunityModal />}
+        {activeLab === 'stitch' && (
+          <HuayaoStitchLab dismiss={() => setActiveLab(null)} onClose={() => setActiveLab(null)} />
+        )}
+        {activeLab === 'print' && (
+          <TantouPrintPress dismiss={() => setActiveLab(null)} onClose={() => setActiveLab(null)} />
+        )}
+        {activeLab === 'sound' && (
+          <ValleySoundLab dismiss={() => setActiveLab(null)} onClose={() => setActiveLab(null)} />
+        )}
+        {activeLab === 'map' && (
+          <LonghuiSpaceTimeMap dismiss={() => setActiveLab(null)} onClose={() => setActiveLab(null)} />
+        )}
+        {memoryDrawerOpen && <MemoryArchiveDrawer dismiss={() => setMemoryDrawerOpen(false)} />}
+        {(communityModalOpen || sharedWorkIdFromUrl) && (
+          <CloudCommunityModal
+            dismiss={() => {
+              if (sharedWorkIdFromUrl) {
+                useJourneyStore.getState().setSharedWorkIdFromUrl(null);
+                const url = new URL(location.href);
+                url.searchParams.delete('work');
+                history.replaceState(history.state, '', url);
+              } else closeCommunityModal();
+            }}
+          />
+        )}
       </Suspense>
 
       {/* 文化资料核实出处弹窗 */}
@@ -449,8 +493,10 @@ export function App() {
               position: 'fixed',
               top: 74,
               left: '50%',
-              transform: 'translateX(-50%)',
-              zIndex: 70,
+              x: '-50%',
+              zIndex: 190,
+              pointerEvents: 'none',
+              maxWidth: '92vw',
               padding: '9px 18px',
               background: 'rgba(20, 26, 25, 0.94)',
               border: '1px solid #D9B47E',

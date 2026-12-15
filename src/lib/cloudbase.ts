@@ -1,4 +1,4 @@
-import cloudbase from '@cloudbase/js-sdk';
+import type cloudbase from '@cloudbase/js-sdk';
 
 const ENV_ID = (import.meta.env.VITE_CLOUDBASE_ENV_ID as string | undefined)?.trim() || '';
 const REGION = (import.meta.env.VITE_CLOUDBASE_REGION as string | undefined)?.trim() || 'ap-shanghai';
@@ -19,10 +19,11 @@ export function getCloudbaseEnvMeta(): { envId: string; region: string } {
  * - 使用前端公开安全的 Publishable Key（对应数据库 anon 角色，受严格 RLS 保护）
  * - 绝不在客户端接触或硬编码服务端 API Key
  */
-export function getCloudbaseApp(): ReturnType<typeof cloudbase.init> | null {
+export async function getCloudbaseApp() {
   if (!isCloudbaseConfigured()) return null;
   if (!sharedApp) {
-    sharedApp = cloudbase.init({
+    const sdk = (await import('@cloudbase/js-sdk')).default;
+    sharedApp ??= sdk.init({
       env: ENV_ID,
       region: REGION,
       accessKey: PUBLISHABLE_KEY,
@@ -32,8 +33,8 @@ export function getCloudbaseApp(): ReturnType<typeof cloudbase.init> | null {
   return sharedApp;
 }
 
-export function getCloudbaseRdb() {
-  const app = getCloudbaseApp();
+export async function getCloudbaseRdb() {
+  const app = await getCloudbaseApp();
   if (!app) return null;
   return app.rdb();
 }
@@ -68,7 +69,9 @@ export async function callCloudbasePgRpc<T>(
     } catch {
       // 保持状态码描述
     }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {
+      rejected: res.status >= 400 && res.status < 500 && res.status !== 408,
+    });
   }
   return (await res.json()) as T;
 }

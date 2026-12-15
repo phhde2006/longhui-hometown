@@ -309,9 +309,7 @@ export const Scene01DepthCinema: React.FC = () => {
                   fontFamily: 'var(--font-serif-cn)',
                 }}
               >
-                <div style={{ fontSize: 12, letterSpacing: '0.12em', fontWeight: 600 }}>
-                  {pin.label}
-                </div>
+                <div style={{ fontSize: 12, letterSpacing: '0.12em', fontWeight: 600 }}>{pin.label}</div>
                 <div style={{ fontSize: 10, color: '#E8C178', opacity: 0.92 }}>{pin.sub}</div>
               </button>
             </Html>

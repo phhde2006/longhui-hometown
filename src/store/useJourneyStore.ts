@@ -13,9 +13,7 @@ function detectSharedWorkId(): string | null {
   if (typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.search);
   const work = (params.get('work') || '').trim();
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(work)
-    ? work
-    : null;
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(work) ? work : null;
 }
 
 function detectInitialVisualEngine(): VisualEngineMode {
@@ -148,6 +146,7 @@ interface JourneyState {
   addMemory: (item: Omit<MemoryItem, 'id' | 'collectedAt'>) => void;
   removeMemory: (id: string) => void;
   clearMemories: () => void;
+  restoreMemories: (raw: string) => string;
   clearToast: () => void;
 }
 
@@ -221,8 +220,7 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
     }
   },
 
-  setSceneDepthProgress: (value) =>
-    set({ sceneDepthProgress: Math.max(0, Math.min(1, value)) }),
+  setSceneDepthProgress: (value) => set({ sceneDepthProgress: Math.max(0, Math.min(1, value)) }),
 
   adjustSceneDepth: (delta) => {
     const next = Math.max(0, Math.min(1, get().sceneDepthProgress + delta));
@@ -248,15 +246,16 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
   setSeasonGalleryCollapsed: (collapsed) => set({ seasonGalleryCollapsed: collapsed }),
   toggleImmersiveView: () => {
     const state = get();
-    const shouldCollapse = !state.narrativeCollapsed || (state.activeScene === 'human-longhui' && !state.seasonGalleryCollapsed);
+    const shouldCollapse =
+      !state.narrativeCollapsed ||
+      (state.activeScene === 'human-longhui' && !state.seasonGalleryCollapsed);
     set({
       narrativeCollapsed: shouldCollapse,
       seasonGalleryCollapsed: shouldCollapse,
     });
   },
   setSelectedMotifId: (id) => set({ selectedMotifId: id }),
-  setSelectedTantouPlateIndex: (idx) =>
-    set({ selectedTantouPlateIndex: Math.max(0, Math.min(3, idx)) }),
+  setSelectedTantouPlateIndex: (idx) => set({ selectedTantouPlateIndex: Math.max(0, Math.min(3, idx)) }),
   setWeiyuanPageIndex: (idx) => set({ weiyuanPageIndex: Math.max(0, Math.min(3, idx)) }),
   setWeiyuanWorldMode: (mode) => set({ weiyuanWorldMode: mode }),
   setSeason: (season) => set({ season }),
@@ -299,6 +298,10 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
       set({ lastCollectedToast: `「${item.title}」已在你的隆回记忆中` });
       return;
     }
+    if (existing.length >= 16) {
+      set({ lastCollectedToast: '行囊已满（16 件）。请先导出并移除旧作品，再收藏。' });
+      return;
+    }
     const nextItem: MemoryItem = {
       ...item,
       id: `mem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -309,7 +312,7 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
         minute: '2-digit',
       }),
     };
-    const nextList = [nextItem, ...existing].slice(0, 16);
+    const nextList = [nextItem, ...existing];
     const saved = persistMemories(nextList);
     set({
       memories: nextList,
@@ -321,12 +324,73 @@ export const useJourneyStore = create<JourneyState>((set, get) => ({
 
   removeMemory: (id) => {
     const nextList = get().memories.filter((m) => m.id !== id);
-    persistMemories(nextList);
+    if (!persistMemories(nextList)) {
+      set({ lastCollectedToast: '移除失败，原记录已保留。请检查本地存储。' });
+      return;
+    }
     set({ memories: nextList });
   },
 
+  restoreMemories: (raw) => {
+    const invalid = '无法读取这份备份，请选择从记忆行囊导出的 JSON 文件。';
+    try {
+      const data = JSON.parse(raw);
+      if (data?.version !== 1 || !Array.isArray(data.memories) || data.memories.length > 16)
+        return invalid;
+      const existing = get().memories;
+      const additions: MemoryItem[] = [];
+      for (const m of data.memories) {
+        if (
+          !m ||
+          !['id', 'typeLabel', 'title', 'region', 'note', 'collectedAt', 'accentColor'].every(
+            (k) => typeof m[k] === 'string' && m[k].length <= 4096,
+          ) ||
+          !/^mem-\d+-[a-z0-9]+$/.test(m.id) ||
+          !/^#[\da-f]{6}$/i.test(m.accentColor) ||
+          !['stitch', 'print', 'sound', 'landscape', 'history', 'life'].includes(m.type) ||
+          (m.previewDataUrl !== undefined &&
+            (typeof m.previewDataUrl !== 'string' ||
+              !/^data:image\/(?:jpeg|webp|png);base64,[a-z0-9+/]+=*$/i.test(m.previewDataUrl)))
+        )
+          return invalid;
+        if (
+          [...existing, ...additions].some(
+            (item) =>
+              item.id === m.id ||
+              (!m.isDigitalCreation && m.type === item.type && m.title === item.title),
+          )
+        )
+          continue;
+        const { id, type, typeLabel, title, region, note, collectedAt, accentColor, previewDataUrl } = m;
+        additions.push({
+          id,
+          type,
+          typeLabel,
+          title,
+          region,
+          note,
+          collectedAt,
+          accentColor,
+          previewDataUrl,
+          isDigitalCreation: m.isDigitalCreation === true,
+        });
+      }
+      if (!additions.length) return '备份中没有新作品。';
+      const next = [...existing, ...additions];
+      if (next.length > 16) return `还需腾出 ${next.length - 16} 个位置，未更改行囊。`;
+      if (!persistMemories(next)) return '本机存储空间不足或不可用，未更改行囊。';
+      set({ memories: next });
+      return `已恢复 ${additions.length} 件，保留原有收藏。`;
+    } catch {
+      return invalid;
+    }
+  },
+
   clearMemories: () => {
-    persistMemories([]);
+    if (!persistMemories([])) {
+      set({ lastCollectedToast: '清空失败，原记录已保留。请检查本地存储。' });
+      return;
+    }
     set({ memories: [] });
   },
 

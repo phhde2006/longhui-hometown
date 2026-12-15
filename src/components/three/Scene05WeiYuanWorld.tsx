@@ -1,3 +1,5 @@
+import { Model, Solid, P, sin, cos, tau, tint, useGeometry } from './craft/Model';
+import { Studio } from './craft/Studio';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -10,10 +12,7 @@ import {
   bookStaticSpreadFragmentShader,
   bookStaticSpreadVertexShader,
 } from '../../shaders/bookPageCurlShader';
-import {
-  buildAllWeiYuanBookTextures,
-  createBookEdgeTexture,
-} from '../../utils/weiyuanBookTextures';
+import { buildAllWeiYuanBookTextures, createBookEdgeTexture } from '../../utils/weiyuanBookTextures';
 
 /** 经纬度转三维球面坐标 */
 function latLonToVec3(lat: number, lon: number, radius: number): THREE.Vector3 {
@@ -198,8 +197,7 @@ export const Scene05WeiYuanWorld: React.FC = () => {
     if (turningMatRef.current) {
       turningMatRef.current.uniforms.uFrontMap.value = turnFrontTex;
       turningMatRef.current.uniforms.uBackMap.value = turnBackTex;
-      turningMatRef.current.uniforms.uProgress.value =
-        turnState.direction === 1 ? 0.0 : 1.0;
+      turningMatRef.current.uniforms.uProgress.value = turnState.direction === 1 ? 0.0 : 1.0;
     }
   }, [activeLeftTex, activeRightTex, turnFrontTex, turnBackTex, turnState.direction]);
 
@@ -215,7 +213,12 @@ export const Scene05WeiYuanWorld: React.FC = () => {
       latLonToVec3(40.7, -74.0, r), // 东岸新大陆
     ];
     return targets.map((dest) => {
-      const mid = origin.clone().add(dest).multiplyScalar(0.5).normalize().multiplyScalar(r * 1.34);
+      const mid = origin
+        .clone()
+        .add(dest)
+        .multiplyScalar(0.5)
+        .normalize()
+        .multiplyScalar(r * 1.34);
       const curve = new THREE.QuadraticBezierCurve3(origin, mid, dest);
       const pts = curve.getPoints(36);
       const geom = new THREE.BufferGeometry().setFromPoints(pts);
@@ -245,24 +248,12 @@ export const Scene05WeiYuanWorld: React.FC = () => {
 
   const originPoint = useMemo(() => latLonToVec3(27.4764, 110.899, 2.18), []);
 
-  // 星图微粒
-  const starPositions = useMemo(() => {
-    const arr = new Float32Array(500 * 3);
-    for (let i = 0; i < 500; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 28;
-      arr[i * 3 + 1] = (Math.random() - 0.5) * 16 + 2;
-      arr[i * 3 + 2] = -4 - Math.random() * 14;
-    }
-    return arr;
-  }, []);
-
+  const instrument = useMemo(orrery, []);
+  useGeometry(instrument.lines);
+  const spine = useMemo(lectern, []);
   useFrame((state, rawDelta) => {
     const t = reducedMotion ? 0 : state.clock.getElapsedTime();
     const dt = Math.min(rawDelta, 0.05);
-
-    if (bookRef.current && !reducedMotion) {
-      bookRef.current.position.y = -0.3 + Math.sin(t * 0.85) * 0.055;
-    }
 
     // 驱动完整物理翻页进程（0 -> 1 平滑落平）
     if (animRef.current.active && turningMatRef.current) {
@@ -281,11 +272,7 @@ export const Scene05WeiYuanWorld: React.FC = () => {
 
     if (globeRef.current && !reducedMotion) {
       const targetRotY = worldMode === 'ancient' ? t * 0.09 + 1.85 : t * 0.16 + 2.4;
-      globeRef.current.rotation.y = THREE.MathUtils.lerp(
-        globeRef.current.rotation.y,
-        targetRotY,
-        0.06,
-      );
+      globeRef.current.rotation.y = THREE.MathUtils.lerp(globeRef.current.rotation.y, targetRotY, 0.06);
     }
   });
 
@@ -322,40 +309,20 @@ export const Scene05WeiYuanWorld: React.FC = () => {
         distance={18}
       />
 
-      {/* 背景星海与经纬光点 */}
-      <points>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[starPositions, 3]} />
-        </bufferGeometry>
-        <pointsMaterial color="#dfcfaf" size={0.06} transparent opacity={0.55} />
-      </points>
-
+      <Studio kind="study" />
+      <group position={[1.55, 2.25, -2.9]}>
+        <Solid geo={instrument.frame} metal={0.46} />
+        <pointLight position={[1.4, 1.56, 2.6]} color={globeWireColor} intensity={10} distance={6} />
+      </group>
       {/* 古海图 → 现代世界球体空间转场仪 */}
       <group ref={globeRef} position={[1.55, 2.25, -2.9]}>
         <mesh>
           <sphereGeometry args={[2.05, 36, 28]} />
           <meshStandardMaterial color={globeCoreColor} roughness={0.85} metalness={0.18} />
         </mesh>
-        <mesh>
-          <sphereGeometry args={[2.08, 24, 18]} />
-          <meshBasicMaterial color={globeWireColor} wireframe transparent opacity={0.34} />
-        </mesh>
-        {/* 浑天古仪青铜黄道环 */}
-        <mesh rotation={[0.48, 0.2, 0]}>
-          <torusGeometry args={[2.58, 0.024, 12, 96]} />
-          <meshStandardMaterial color="#C59A5B" metalness={0.65} roughness={0.35} />
-        </mesh>
-        <mesh rotation={[-0.72, 0.5, 0.4]}>
-          <torusGeometry args={[2.86, 0.015, 10, 96]} />
-          <meshStandardMaterial
-            color={globeWireColor}
-            metalness={0.5}
-            roughness={0.4}
-            transparent
-            opacity={0.7}
-          />
-        </mesh>
-
+        <lineSegments geometry={instrument.lines}>
+          <lineBasicMaterial color={globeWireColor} transparent opacity={0.67} />
+        </lineSegments>
         {/* 隆回司门前思想起点光标 */}
         <mesh position={originPoint}>
           <sphereGeometry args={[0.09, 14, 14]} />
@@ -391,14 +358,8 @@ export const Scene05WeiYuanWorld: React.FC = () => {
           <meshStandardMaterial color="#121e2b" roughness={0.88} />
         </mesh>
 
-        {/* 传统古籍四眼白棉线装订节（中缝处古朴针脚） */}
-        {[-0.95, -0.32, 0.32, 0.95].map((zOff, i) => (
-          <mesh key={i} position={[0, topPaperY + 0.008, zOff]}>
-            <boxGeometry args={[0.14, 0.016, 0.03]} />
-            <meshStandardMaterial color="#efe5ce" roughness={0.9} />
-          </mesh>
-        ))}
-
+        <Solid geo={spine} />
+        <Binding left={leftStackHeight} right={rightStackHeight} />
         {/* 左侧厚叠书页砖（侧面展示发黄古纸切口纹理） */}
         <mesh position={[-PAGE_W * 0.5, leftStackHeight * 0.5, 0]}>
           <boxGeometry args={[PAGE_W - 0.02, leftStackHeight, PAGE_H - 0.02]} />
@@ -440,11 +401,7 @@ export const Scene05WeiYuanWorld: React.FC = () => {
         </mesh>
 
         {/* 仅在翻页动画期间激活的柔韧物理曲面活页（翻完 180° 彻底落平并消隐，绝不悬空） */}
-        <mesh
-          geometry={turnLeafGeom}
-          position={[0, topPaperY + 0.014, 0]}
-          visible={turnState.active}
-        >
+        <mesh geometry={turnLeafGeom} position={[0, topPaperY + 0.014, 0]} visible={turnState.active}>
           <shaderMaterial
             ref={turningMatRef}
             vertexShader={bookPageCurlVertexShader}
@@ -454,25 +411,103 @@ export const Scene05WeiYuanWorld: React.FC = () => {
           />
         </mesh>
       </group>
-
-      {/* 远处魏源故居清代穿斗木楼两正两横轮廓剪影 */}
-      <group position={[-5.6, -0.9, -4.6]} rotation={[0, 0.45, 0]}>
-        <mesh position={[0, 0.7, 0]}>
-          <boxGeometry args={[3.6, 1.4, 1.85]} />
-          <meshStandardMaterial color="#1d1c1b" roughness={0.95} />
-        </mesh>
-        {/* 飞檐双坡屋顶 */}
-        <mesh position={[0, 1.72, 0]} rotation={[0, Math.PI / 4, 0]}>
-          <coneGeometry args={[2.75, 0.92, 4]} />
-          <meshStandardMaterial color="#141618" roughness={0.92} />
-        </mesh>
-        {/* 右厢二层少年读书楼暖灯窗格 */}
-        <mesh position={[0.92, 0.96, 0.94]}>
-          <planeGeometry args={[0.52, 0.42]} />
-          <meshBasicMaterial color="#f0c478" />
-        </mesh>
-        <pointLight position={[0.8, 0.95, 1.35]} color="#e6b86e" intensity={1.0} distance={6.0} />
-      </group>
     </group>
   );
 };
+function orrery() {
+  const metal = new Model(),
+    copper = '#ba894a',
+    brass = '#dbaf69';
+  const points: THREE.Vector3[] = [];
+  for (let lat = -75; lat <= 75; lat += 15)
+    for (let i = 0; i < 120; i++)
+      points.push(latLonToVec3(lat, i * 3, 2.064), latLonToVec3(lat, (i + 1) * 3, 2.064));
+  for (let lon = 0; lon < 360; lon += 15)
+    for (let i = -90; i < 90; i += 3)
+      points.push(latLonToVec3(i, lon, 2.064), latLonToVec3(i + 3, lon, 2.064));
+  const lines = new THREE.BufferGeometry().setFromPoints(points);
+  for (let k = 0; k < 3; k++) {
+    const radius = [2.29, 2.53, 2.73][k],
+      rot: P = [
+        [0, 0, 0],
+        [1.22, 0.23, 0],
+        [0.63, -0.51, 0.21],
+      ][k] as P;
+    const ring = new THREE.TorusGeometry(radius, k === 0 ? 0.063 : 0.034, 10, 160);
+    metal.add(ring, [0, 0, 0], [1, 1, 1], k === 2 ? brass : copper, rot);
+    ring.dispose();
+  }
+  for (let i = 0; i < 144; i++) {
+    const a = (i * tau) / 144,
+      d = i % 6 === 0 ? 0.149 : 0.072;
+    metal.beam(
+      [2.34 * sin(a), 2.34 * cos(a), 0.031],
+      [(2.34 + d) * sin(a), (2.34 + d) * cos(a), 0.031],
+      0.022,
+      0.03,
+      brass,
+    );
+  }
+  for (const s of [-1, 1]) {
+    metal.rod([0, s * 2.035, 0], [0, s * 2.49, 0], 0.085, copper, 0.061, 16);
+    metal.lump([0, s * 2.46, 0], [0.12, 0.103, 0.12], brass, 2, 0);
+    metal.tube(
+      [
+        [s * 1.71, -1.53, 0],
+        [s * 1.62, -2.27, 0],
+        [s * 0.57, -2.61, 0],
+        [0, -2.74, 0],
+      ],
+      0.059,
+      brass,
+    );
+  }
+  // The base stands on a rear console, independently of the book table.
+  metal.box([0, -3.57, 0], [4.37, 0.18, 2.58], '#573321');
+  for (const x of [-1.88, 1.88])
+    for (const z of [-1, 1]) metal.box([x, -4.44, z], [0.24, 1.64, 0.24], '#372a21');
+  metal.rod([0, -3.47, 0], [0, -3.24, 0], 1.12, copper, 0.75, 48);
+  metal.rod([0, -3.24, 0], [0, -2.36, 0], 0.25, copper, 0.17, 24);
+  for (const y of [-3.18, -3.03, -2.69]) metal.rod([0, y, 0], [0, y + 0.059, 0], 0.317, brass, 0.298, 28);
+  return { lines, frame: metal.build() };
+}
+function lectern() {
+  const m = new Model();
+  m.box([0, -0.149, 0], [4.68, 0.125, 3.06], '#482a1b');
+  m.box([0, -0.063, 1.493], [4.76, 0.23, 0.098], '#8f562c');
+  for (const x of [-2.28, 2.28]) m.box([x, -0.086, 0], [0.083, 0.169, 3.08], '#976235');
+  for (const x of [-1.63, 1.63])
+    for (const z of [-1.09, 0.92]) {
+      const drop = (1.06 - sin(0.55) * z) / cos(0.55);
+      m.beam([x, -0.19, z], [x, -drop, z], 0.138, 0.165, '#613620');
+    }
+  return m.build();
+}
+function Binding({ left, right }: { left: number; right: number }) {
+  const geo = useMemo(() => {
+    const m = new Model();
+    for (const z of [-1.08, -0.4, 0.4, 1.08]) {
+      for (const offset of [-0.014, 0.014])
+        m.tube(
+          [
+            [-0.102, left, z + offset],
+            [-0.081, left + 0.022, z + offset],
+            [0, Math.max(left, right) + 0.039, z + offset],
+            [0.081, right + 0.022, z + offset],
+            [0.1, right, z + offset],
+          ],
+          0.012,
+          '#c7a770',
+        );
+    }
+    for (const s of [-1, 1])
+      m.rod(
+        [s * 0.086, (s < 0 ? left : right) + 0.014, -1.08],
+        [s * 0.086, (s < 0 ? left : right) + 0.014, 1.08],
+        0.009,
+        '#d4bb87',
+      );
+    return m.build();
+  }, [left, right]);
+  return <Solid geo={geo} shadow={false} />;
+}

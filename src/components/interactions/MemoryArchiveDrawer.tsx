@@ -9,6 +9,19 @@ import {
   publishSharedArtwork,
 } from '../../services/communityService';
 
+const sent = new Map<string, string>();
+const publishing = new Set<string>();
+function knownUrl(id: string) {
+  let uuid = sent.get(id);
+  try {
+    uuid ||= localStorage.getItem('longhui-public:' + id) || undefined;
+  } catch {
+    /* Memory only */
+  }
+  return uuid && /^[a-f0-9-]{36}$/i.test(uuid) ? buildArtworkShareUrl(uuid) : '';
+}
+const publicTitle = (m: MemoryItem) =>
+  m.type === 'sound' ? '我的山谷声纹' : m.title.trim().slice(0, 60);
 export const MemoryArchiveDrawer: React.FC = () => {
   const open = useJourneyStore((s) => s.memoryDrawerOpen);
   const setOpen = useJourneyStore((s) => s.setMemoryDrawerOpen);
@@ -18,44 +31,64 @@ export const MemoryArchiveDrawer: React.FC = () => {
   const addMemory = useJourneyStore((s) => s.addMemory);
   const showToast = useJourneyStore((s) => s.showToast);
 
+  const picker = useRef<HTMLInputElement>(null);
+  const [restoreStatus, setRestoreStatus] = useState('');
   const [travelerName, setTravelerName] = useState('归乡人');
   const [personalNote, setPersonalNote] = useState('雪峰云雾散开处，记得花瑶红、滩头墨与灶头暖火。');
   const [posterUrl, setPosterUrl] = useState<string | null>(null);
   const [sharingId, setSharingId] = useState<string | null>(null);
-  const [sharedIds, setSharedIds] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState('');
+  const [, refreshLinks] = useState(0);
   const posterCanvasRef = useRef<HTMLCanvasElement>(null);
-
+  async function copy(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('已复制作品链接');
+    } catch {
+      showToast('请在作品下方选择并复制链接');
+    }
+  }
   const handleShareToCloud = async (item: MemoryItem) => {
-    if (!item.previewDataUrl) return;
-    if (!isCommunityCloudReady()) {
-      showToast('云端服务暂未启用，请先下载图片分享');
+    if (!item.previewDataUrl || publishing.has(item.id)) return;
+    const url = knownUrl(item.id);
+    if (url) {
+      await copy(url);
       return;
     }
+    if (!isCommunityCloudReady()) {
+      showToast('当前为本地展示，请下载图片分享');
+      return;
+    }
+    if (preview !== item.id) {
+      setPreview(item.id);
+      return;
+    }
+    publishing.add(item.id);
     setSharingId(item.id);
     try {
       const kind: SharedArtworkKind =
-        item.type === 'stitch' || item.type === 'print' || item.type === 'sound'
-          ? item.type
-          : 'memory';
-      const created = await publishSharedArtwork({
+        item.type === 'stitch' || item.type === 'print' || item.type === 'sound' ? item.type : 'memory';
+      const work = await publishSharedArtwork({
         kind,
-        title: item.title,
-        creatorName: travelerName || '隆回故人',
+        title: publicTitle(item),
+        creatorName: travelerName,
         region: item.region,
         note: item.note,
         imageDataUrl: item.previewDataUrl,
       });
-      const shareUrl = buildArtworkShareUrl(created.id);
-      setSharedIds((prev) => ({ ...prev, [item.id]: shareUrl }));
+      sent.set(item.id, work.id);
       try {
-        await navigator.clipboard.writeText(shareUrl);
-        showToast('已上架云画廊并复制专属分享链接，快发给朋友吧');
+        localStorage.setItem('longhui-public:' + item.id, work.id);
       } catch {
-        showToast('已上架非遗云画廊，可前往「山河留墨」查看并分享');
+        /* retain in memory */
       }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '云端分享失败，请稍后再试');
+      setPreview('');
+      refreshLinks((n) => n + 1);
+      await copy(buildArtworkShareUrl(work.id));
+    } catch {
+      showToast('未收到发布确认，请先查看画廊，避免重复发布。');
     } finally {
+      publishing.delete(item.id);
       setSharingId(null);
     }
   };
@@ -235,7 +268,11 @@ export const MemoryArchiveDrawer: React.FC = () => {
 
     ctx.fillStyle = '#354C42';
     ctx.font = '500 26px "Noto Serif SC", serif';
-    ctx.fillText(`留念人：${travelerName || '归乡人'}   ·   共收藏 ${memories.length} 份隆回记忆`, 96, footerY + 56);
+    ctx.fillText(
+      `留念人：${travelerName || '归乡人'}   ·   共收藏 ${memories.length} 份隆回记忆`,
+      96,
+      footerY + 56,
+    );
 
     ctx.fillStyle = '#2d2b28';
     ctx.font = '400 26px "Noto Serif SC", serif';
@@ -289,20 +326,81 @@ export const MemoryArchiveDrawer: React.FC = () => {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <span className="seal-stamp" style={{ marginBottom: 6 }}>交互四 · 本地持久化收藏</span>
-            <h2 className="font-cn-serif" style={{ margin: '6px 0 0', fontSize: 22, letterSpacing: '0.1em' }}>
+            <span className="seal-stamp" style={{ marginBottom: 6 }}>
+              交互四 · 本地持久化收藏
+            </span>
+            <h2
+              className="font-cn-serif"
+              style={{ margin: '6px 0 0', fontSize: 22, letterSpacing: '0.1em' }}
+            >
               我的隆回记忆行囊（{memories.length}）
             </h2>
           </div>
-          <button type="button" onClick={() => setOpen(false)} className="btn-editorial" style={{ padding: '7px 12px' }}>
+          <button
+            type="button"
+            data-dismiss
+            onClick={() => setOpen(false)}
+            className="btn-editorial"
+            style={{ padding: '7px 12px' }}
+          >
             <X size={16} /> 关闭
           </button>
         </div>
 
         <p style={{ margin: 0, fontSize: 12, color: 'var(--mist)', lineHeight: 1.65 }}>
-          无需登录，你的所有收藏均自动保存在当前浏览器本地。收集花瑶纹样、滩头年画、山谷回声、魏源故事与隆回风物后，下方可即时铸成一张专属宣纸质感数字记忆海报。
+          本机行囊 · {memories.length} / 16
+          件。请在清除浏览器数据前导出备份，也可以用下方的海报保存这趟旅程。
         </p>
 
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {memories.length > 0 && (
+            <button
+              type="button"
+              className="btn-editorial"
+              onClick={() => {
+                const href = URL.createObjectURL(
+                  new Blob([JSON.stringify({ version: 1, memories }, null, 2)], {
+                    type: 'application/json',
+                  }),
+                );
+                const a = document.createElement('a');
+                a.download = 'longhui-memories-' + Date.now() + '.json';
+                a.href = href;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(href), 30000);
+              }}
+            >
+              导出备份
+            </button>
+          )}
+          <button type="button" className="btn-editorial" onClick={() => picker.current?.click()}>
+            导入备份
+          </button>
+          <input
+            ref={picker}
+            hidden
+            type="file"
+            accept=".json,application/json"
+            onChange={async (e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = '';
+              if (!file) return;
+              if (file.size > 12 * 1024 * 1024) {
+                setRestoreStatus('备份超过 12 MB，请检查文件。');
+                return;
+              }
+              try {
+                const raw = await file.text();
+                setRestoreStatus(useJourneyStore.getState().restoreMemories(raw));
+              } catch {
+                setRestoreStatus('无法读取文件，请重试。');
+              }
+            }}
+          />
+          <span role="status" style={{ alignSelf: 'center', fontSize: 12, color: 'var(--gold)' }}>
+            {restoreStatus}
+          </span>
+        </div>
         {/* 快速一键收藏示范项（若为空） */}
         {memories.length === 0 && (
           <div
@@ -315,7 +413,9 @@ export const MemoryArchiveDrawer: React.FC = () => {
               gap: 10,
             }}
           >
-            <div style={{ fontSize: 13, color: 'var(--xuan)' }}>行囊还是空的，先收藏一处雪峰山水开启旅程：</div>
+            <div style={{ fontSize: 13, color: 'var(--xuan)' }}>
+              行囊还是空的，先收藏一处雪峰山水开启旅程：
+            </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
               <button
                 type="button"
@@ -357,10 +457,14 @@ export const MemoryArchiveDrawer: React.FC = () => {
         {memories.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.1em' }}>已收藏的文化碎片</span>
+              <span style={{ fontSize: 12, color: 'var(--gold)', letterSpacing: '0.1em' }}>
+                已收藏的文化碎片
+              </span>
               <button
                 type="button"
-                onClick={clearMemories}
+                onClick={() => {
+                  if (window.confirm('要清空所有本地记忆吗？此操作无法撤销。')) clearMemories();
+                }}
                 style={{
                   background: 'transparent',
                   border: 'none',
@@ -376,7 +480,13 @@ export const MemoryArchiveDrawer: React.FC = () => {
               </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 10 }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))',
+                gap: 10,
+              }}
+            >
               {memories.map((m) => (
                 <div
                   key={m.id}
@@ -394,16 +504,29 @@ export const MemoryArchiveDrawer: React.FC = () => {
                     <img
                       src={m.previewDataUrl}
                       alt={m.title}
-                      style={{ width: '100%', height: 110, objectFit: 'cover', border: '1px solid rgba(233,225,208,0.14)' }}
+                      style={{
+                        width: '100%',
+                        height: 110,
+                        objectFit: 'cover',
+                        border: '1px solid rgba(233,225,208,0.14)',
+                      }}
                     />
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontSize: 11, color: 'var(--gold)' }}>{m.typeLabel}</span>
                     <button
                       type="button"
-                      onClick={() => removeMemory(m.id)}
+                      onClick={() => {
+                        if (window.confirm('要移除这条本地记忆吗？')) removeMemory(m.id);
+                      }}
                       aria-label={`移除 ${m.title}`}
-                      style={{ background: 'none', border: 'none', color: 'var(--mist)', cursor: 'pointer', padding: 0 }}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: 'var(--mist)',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
                     >
                       <X size={13} />
                     </button>
@@ -411,24 +534,67 @@ export const MemoryArchiveDrawer: React.FC = () => {
                   <div className="font-cn-serif" style={{ fontSize: 14, fontWeight: 600 }}>
                     {m.title}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--mist)' }}>{m.region} · {m.collectedAt}</div>
+                  <div style={{ fontSize: 11, color: 'var(--mist)' }}>
+                    {m.region} · {m.collectedAt}
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--xuan-dim)', lineHeight: 1.5 }}>{m.note}</div>
+                  {m.previewDataUrl?.startsWith('data:image/') && (
+                    <a
+                      className="btn-editorial"
+                      download={
+                        'longhui-' +
+                        m.id +
+                        '.' +
+                        (m.previewDataUrl.includes('image/jpeg') ? 'jpg' : 'png')
+                      }
+                      href={m.previewDataUrl}
+                    >
+                      <Download size={12} />
+                      保存预览图
+                    </a>
+                  )}
+                  {preview === m.id && (
+                    <div className="publication">
+                      将公开上图与以下信息
+                      <br />
+                      {publicTitle(m)} · {(travelerName.trim() || '隆回故人').slice(0, 24)}
+                      <br />
+                      {(m.region.trim() || '湖南省邵阳市隆回县').slice(0, 48)}
+                      <br />
+                      {m.note.trim().slice(0, 240)}
+                      <button className="btn-editorial" onClick={() => setPreview('')}>
+                        取消
+                      </button>
+                    </div>
+                  )}
+                  {knownUrl(m.id) && (
+                    <input
+                      aria-label="作品分享链接"
+                      readOnly
+                      onFocus={(e) => e.currentTarget.select()}
+                      value={knownUrl(m.id)}
+                    />
+                  )}
                   {m.previewDataUrl && (
                     <button
                       type="button"
                       className="btn-editorial"
-                      disabled={sharingId === m.id}
+                      disabled={!!sharingId}
                       onClick={() => void handleShareToCloud(m)}
                       style={{ marginTop: 4, fontSize: 11, padding: '5px 8px', justifyContent: 'center' }}
                     >
-                      {sharedIds[m.id] ? (
+                      {knownUrl(m.id) ? (
                         <>
                           <Check size={12} color="#7FB069" /> 已分享 · 再复制链接
                         </>
                       ) : (
                         <>
                           <Share2 size={12} color="#E8C178" />{' '}
-                          {sharingId === m.id ? '正在上传云画廊…' : '云端分享生成链接'}
+                          {sharingId === m.id
+                            ? '正在上传云画廊…'
+                            : preview === m.id
+                              ? '确认公开到画廊'
+                              : '预览分享内容'}
                         </>
                       )}
                     </button>
@@ -449,7 +615,10 @@ export const MemoryArchiveDrawer: React.FC = () => {
             gap: 12,
           }}
         >
-          <div className="font-cn-serif" style={{ fontSize: 16, color: 'var(--xuan)', letterSpacing: '0.08em' }}>
+          <div
+            className="font-cn-serif"
+            style={{ fontSize: 16, color: 'var(--xuan)', letterSpacing: '0.08em' }}
+          >
             铸造我的数字家乡记忆海报
           </div>
 

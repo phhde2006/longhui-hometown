@@ -95,7 +95,7 @@ export const SceneOverlayNarratives: React.FC = () => {
           left: 20,
           bottom: 66,
           zIndex: 25,
-          width: narrativeCollapsed ? 'auto' : 'min(470px, calc(100vw - 56px))',
+          width: narrativeCollapsed ? 'auto' : 'clamp(335px, 31vw, 436px)',
           pointerEvents: 'none',
         }}
       >
@@ -143,7 +143,7 @@ export const SceneOverlayNarratives: React.FC = () => {
               transition={{ duration: reducedMotion ? 0.12 : 0.45, ease: [0.22, 1, 0.36, 1] }}
               style={{
                 pointerEvents: 'auto',
-                padding: '18px 20px',
+                padding: '15px 16px',
                 background:
                   'linear-gradient(155deg, rgba(16, 20, 22, 0.78) 0%, rgba(12, 15, 17, 0.88) 100%)',
                 borderLeft: `2px solid ${meta.themeColor}`,
@@ -154,7 +154,7 @@ export const SceneOverlayNarratives: React.FC = () => {
                 maxHeight: 'calc(100vh - 150px)',
                 overflowY: 'auto',
               }}
-              className="custom-scroll"
+              className="custom-scroll narrative-panel"
             >
               {/* 阶段标识 + 主动收起按钮 */}
               <div
@@ -166,7 +166,7 @@ export const SceneOverlayNarratives: React.FC = () => {
                   marginBottom: 8,
                 }}
               >
-                <span style={{ fontSize: 11, color: meta.themeColor, letterSpacing: '0.18em' }}>
+                <span style={{ fontSize: 11, color: '#ebc48a', letterSpacing: '0.13em' }}>
                   {meta.stageLabel}
                 </span>
                 <div style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
@@ -235,7 +235,7 @@ export const SceneOverlayNarratives: React.FC = () => {
 
             {/* SCENE 01 专属提示 */}
             {activeScene === 'cloud-longhui' && (
-              <div style={{ fontSize: 11.5, color: '#D9B47E', marginBottom: 14, lineHeight: 1.6 }}>
+              <div style={{ fontSize: 11.5, color: '#D9B47E', marginBottom: 9, lineHeight: 1.6 }}>
                 提示：滚动鼠标滚轮可推进镜头穿越雪峰云海与古松林线，或直接点击画面中峰顶地标进入对应文化空间。
               </div>
             )}
@@ -572,6 +572,16 @@ export const SceneOverlayNarratives: React.FC = () => {
       </div>
 
       {/* SCENE 06 桌面端专属：右侧悬浮「四季风物志」高清电影画卷卡片（仅在 3D 模式显示，景深画卷 D 版主幕即全屏展示不重复） */}
+      {narrativeCollapsed && activeScene === 'human-longhui' && visualEngine === '3d-ac' && (
+        <div className="village-seasons" role="group" aria-label="切换村落四季">
+          {LONGHUI_SEASONS.map((spec) => (
+            <button key={spec.id} type="button" aria-pressed={season === spec.id}
+              aria-label={spec.shortLabel} title={spec.shortLabel} onClick={() => setSeason(spec.id)}>
+              {spec.shortLabel[0]}
+            </button>
+          ))}
+        </div>
+      )}
       <AnimatePresence mode="wait">
         {activeScene === 'human-longhui' && visualEngine === '3d-ac' && seasonGalleryCollapsed && (
           <motion.button
@@ -586,7 +596,7 @@ export const SceneOverlayNarratives: React.FC = () => {
             aria-label="展开隆回四季风物画卷"
             style={{
               position: 'fixed',
-              right: 112,
+              right: 168,
               bottom: 68,
               zIndex: 24,
               display: 'inline-flex',
@@ -616,10 +626,10 @@ export const SceneOverlayNarratives: React.FC = () => {
             transition={{ duration: reducedMotion ? 0.12 : 0.45, ease: [0.22, 1, 0.36, 1] }}
             style={{
               position: 'fixed',
-              right: 112,
+              right: 168,
               bottom: 68,
               zIndex: 24,
-              width: 332,
+              width: 'clamp(245px,21vw,318px)',
               background: 'rgba(14, 18, 20, 0.82)',
               border: `1px solid ${currentSeasonSpec.accentColor}66`,
               backdropFilter: 'blur(12px)',

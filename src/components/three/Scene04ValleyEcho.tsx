@@ -1,150 +1,221 @@
-import React, { useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
-import * as THREE from 'three';
-import {
-  mountainTerrainFragmentShader,
-  mountainTerrainVertexShader,
-} from '../../shaders/mountainTerrainShader';
+import * as T from 'three';
 import { soundEngine } from '../../audio/SoundEngine';
+import { getGlowOrbTexture, getSoftSmokeTexture } from '../../utils/proceduralTextures';
 import { useJourneyStore } from '../../store/useJourneyStore';
+import { Model, Solid, Sun, P, tint, sin, cos, abs, fbm, noise, ease, useGeometry } from './craft/Model';
+import { Stream, Outcrop, Grove, tree, Leaves, Horizon } from './craft/Land';
 
-export const Scene04ValleyEcho: React.FC = () => {
-  const quality = useJourneyStore((s) => s.quality);
-  const reducedMotion = useJourneyStore((s) => s.reducedMotion);
-
-  const terrainRef = useRef<THREE.ShaderMaterial>(null);
-  const particlesRef = useRef<THREE.Points>(null);
-  const pulseLightRef = useRef<THREE.PointLight>(null);
-  const ringsRef = useRef<THREE.Group>(null);
-
-  const particleCount = quality === 'high' ? 1800 : quality === 'medium' ? 960 : 480;
-  const segs = quality === 'high' ? 110 : 68;
-
-  const terrainUniforms = useMemo(
-    () => ({
-      uTime: { value: 0 },
-      uAudioEnergy: { value: 0.1 },
-      uElevationScale: { value: 1.05 },
-      uPlaneSize: { value: new THREE.Vector2(34, 34) },
-      uColorLow: { value: new THREE.Color('#101d1d') },
-      uColorMid: { value: new THREE.Color('#274742') },
-      uColorHigh: { value: new THREE.Color('#6a9387') },
-      uColorMist: { value: new THREE.Color('#101a1b') },
-      uSunColor: { value: new THREE.Color('#E2B26B') },
-      uContourOpacity: { value: 0.34 },
-    }),
-    [],
-  );
-
-  // 峡谷声波粒子初始阵列
-  const { initialPositions, livePositions } = useMemo(() => {
-    const base = new Float32Array(particleCount * 3);
-    const live = new Float32Array(particleCount * 3);
-    const cols = Math.ceil(Math.sqrt(particleCount));
-    for (let i = 0; i < particleCount; i++) {
-      const r = Math.floor(i / cols);
-      const c = i % cols;
-      const x = ((c / cols) - 0.5) * 18;
-      const z = ((r / cols) - 0.5) * 16 - 1.5;
-      const y = 1.2 + Math.sin(x * 0.4) * Math.cos(z * 0.4) * 0.5;
-      base[i * 3] = x;
-      base[i * 3 + 1] = y;
-      base[i * 3 + 2] = z;
-      live[i * 3] = x;
-      live[i * 3 + 1] = y;
-      live[i * 3 + 2] = z;
-    }
-    return { initialPositions: base, livePositions: live };
-  }, [particleCount]);
-
-  useFrame((state) => {
-    const t = reducedMotion ? 0 : state.clock.getElapsedTime();
-    const bins = soundEngine.getFrequencyData();
-    const avg = soundEngine.getAverageEnergy();
-
-    if (terrainRef.current) {
-      terrainRef.current.uniforms.uTime.value = t;
-      terrainRef.current.uniforms.uAudioEnergy.value = THREE.MathUtils.lerp(
-        terrainRef.current.uniforms.uAudioEnergy.value,
-        avg * 1.9,
-        0.18,
-      );
-    }
-
-    if (pulseLightRef.current) {
-      pulseLightRef.current.intensity = 1.1 + avg * 4.5;
-    }
-
-    // 音频频谱实时驱动峡谷声纹粒子起伏
-    if (particlesRef.current) {
-      const attr = particlesRef.current.geometry.getAttribute('position') as THREE.BufferAttribute;
-      const arr = attr.array as Float32Array;
-      for (let i = 0; i < particleCount; i++) {
-        const bx = initialPositions[i * 3];
-        const by = initialPositions[i * 3 + 1];
-        const bz = initialPositions[i * 3 + 2];
-
-        const radial = Math.hypot(bx, bz + 1.5);
-        const binIndex = Math.min(bins.length - 1, Math.floor((radial / 12) * bins.length));
-        const freqAmp = (bins[binIndex] || 0) / 255;
-
-        const wave = Math.sin(radial * 1.15 - t * 2.6) * (0.18 + freqAmp * 1.45);
-        arr[i * 3 + 1] = by + wave + freqAmp * 0.9;
-      }
-      attr.needsUpdate = true;
-    }
-
-    // 峡谷回声光环随声音扩散
-    if (ringsRef.current && !reducedMotion) {
-      ringsRef.current.children.forEach((child, idx) => {
-        const phase = ((t * 0.35 + idx * 0.33) % 1);
-        const s = 0.8 + phase * (5.2 + avg * 3.5);
-        child.scale.set(s, s, 1);
-        const mat = (child as THREE.Mesh).material as THREE.MeshBasicMaterial;
-        mat.opacity = (1 - phase) * (0.28 + avg * 0.55);
-      });
-    }
-  });
-
+const course = (z: number) => 0.87 * sin(0.47 * z) + 0.32 * cos(z * 0.91);
+const banks = (z: number) => 2.41 + 0.34 * sin(0.52 * z);
+function cliff(x: number, z: number) {
+  const d = abs(x - course(z)) - banks(z);
+  const steps = d + fbm(x * 0.39, z * 0.35) * 0.64;
+  const rise = ease((steps - 1.03) / 3.93);
   return (
-    <group>
-      <pointLight ref={pulseLightRef} position={[0, 4.5, -1.5]} color="#E2B26B" intensity={1.8} distance={24} />
-
-      {/* 高山峡谷声场地形 */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.8, -2]}>
-        <planeGeometry args={[34, 34, segs, segs]} />
-        <shaderMaterial
-          ref={terrainRef}
-          vertexShader={mountainTerrainVertexShader}
-          fragmentShader={mountainTerrainFragmentShader}
-          uniforms={terrainUniforms}
-        />
-      </mesh>
-
-      {/* 音频 FFT 实时驱动声纹云粒子 */}
-      <points ref={particlesRef}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[livePositions, 3]} />
-        </bufferGeometry>
+    -0.38 +
+    0.82 * ease((d + 0.64) / 1.29) +
+    0.18 * fbm(x * 1.34, z * 1.36) +
+    rise * (6.8 + 1.7 * fbm(x * 0.53, z * 0.27) + 1.13 * noise(x + z * 0.48, z)) +
+    ease((steps - 0.68) / 0.59) * 1.16 +
+    ease((-z - 10) / 3.2) * (2.6 + 0.65 * fbm(x * 0.83, z * 0.53))
+  );
+}
+function ravine(low: boolean) {
+  const m = new Model(511),
+    grove = new Grove(),
+    r = m.rand;
+  m.grid(low ? 144 : 221, low ? 167 : 274, (u, v) => {
+    const x = (u - 0.5) * 24,
+      z = 17 - v * 41,
+      y = cliff(x, z);
+    const c = y < 0 ? '#697361' : noise(x * 2, z) > 0.09 ? '#465534' : '#5f655b';
+    return [[x, y, z], c, 0.44 + 0.24 * r() + 0.35 * noise(x, z)];
+  });
+  for (let i = 0; i < (low ? 840 : 1700); i++) {
+    const z = r() * 29 - 16,
+      d = r() ** 1.6 * 4.62 - 1.2;
+    const x = course(z) + (banks(z) + d) * (i % 2 ? 1 : -1),
+      y = cliff(x, z);
+    const w = 0.064 + r() ** 3 * (d > 0.3 ? 1.11 : 0.54);
+    m.lump(
+      [x, y - 0.077, z],
+      [w, w * (0.51 + r() * 0.36), w * 0.85],
+      tint('#635f56', 0.49 + r() * 0.56),
+      z > 0 && w > 0.16 ? 1 : 0,
+      0.32,
+      [0.12, r() * 2, 0.081],
+    );
+    if (y > 0.05 && w > 0.19) {
+      m.lump(
+        [x, y + w * 0.41, z],
+        [w * 0.92, w * 0.34, w * 0.74],
+        tint('#53603c', r() * 0.69 + 0.32),
+        z > 0 ? 1 : 0,
+        0.17,
+      );
+      for (let j = 0; j < 16; j++) {
+        const a = j * 2.4;
+        const tip: P = [x + cos(a) * w * 0.63, y + w * 0.94 + r() * 0.19, z + sin(a) * w * 0.54];
+        grove.tri(
+          [x, y + w * 0.52, z],
+          [x + 0.069, y + w * 0.55, z - 0.04],
+          tip,
+          tint('#71944c', 0.41 + r() * 0.64),
+        );
+      }
+    }
+  }
+  for (let j = 0; j < (low ? 145 : 314); j++) {
+    const x = (r() - 0.5) * 21,
+      z = r() * 32 - 21,
+      y = cliff(x, z);
+    if (y < 0.39 || abs(x) < 2.5 || (z > 3 && abs(x) < 4.3)) continue;
+    tree(
+      grove,
+      x,
+      y - 0.24,
+      z,
+      1.1 + r() * 3.41,
+      r() < 0.35 ? '#586e37' : '#234739',
+      z > 0 && y < 3 ? 2 : 0,
+      z < 0 && r() < 0.41,
+    );
+  }
+  for (const s of [-1, 1]) {
+    const x = s * 3.6,
+      z = s > 0 ? 1.6 : -2.4;
+    tree(grove, x, cliff(x, z) - 0.22, z, 4.83, '#3d5f3c', low ? 1 : 2);
+  }
+  const cascade = new Model();
+  for (let i = 0; i < 65; i++) {
+    const x = -0.24 + r() * 1.58,
+      h = cliff(x, -13.32) + 0.06,
+      w = 0.014 + r() * 0.055;
+    cascade.grid(1, 20, (u, v) => [
+      [
+        x + (u - 0.5) * w + 0.126 * sin(v * 2 + i),
+        h * (1 - v * v) - 0.075,
+        -13.32 + v * (3.45 + 0.24 * sin(i)),
+      ],
+      tint('#c2e5df', 0.69 + r() * 0.32),
+    ]);
+  }
+  return [m.build(), grove.build(), grove.leaves(), cascade.build()];
+}
+function Echo() {
+  const reduced = useJourneyStore((s) => s.reducedMotion);
+  const spectrum = useMemo(() => {
+    const geometry = new T.BufferGeometry(),
+      count = 420;
+    for (const attr of ['position', 'color'])
+      geometry.setAttribute(attr, new T.Float32BufferAttribute(new Float32Array(count * 3), 3));
+    return { geometry, count, history: new Float32Array(96) };
+  }, []);
+  useGeometry(spectrum.geometry);
+  const time = useRef(0),
+    tick = useRef(0),
+    group = useRef<T.Group>(null);
+  useFrame((_, dt) => {
+    if (!reduced) time.current += Math.min(0.06, dt);
+    const { geometry, count, history } = spectrum,
+      t = time.current;
+    const bins = soundEngine.getFrequencyData();
+    const p = geometry.attributes.position,
+      c = geometry.attributes.color;
+    tick.current += dt;
+    if (tick.current >= 0.025) {
+      history.copyWithin(1, 0, 95);
+      history[0] = soundEngine.getAverageEnergy();
+      tick.current %= 0.025;
+    }
+    for (let i = 0; i < count; i++) {
+      const u = i / count,
+        z = 7.6 - u * 17.38,
+        a = 1.72 * z + t * 2.31;
+      const amp = history[Math.floor((1 - u) * 94)],
+        f = (bins[Math.floor((0.27 + 0.22 * cos(i * 0.09)) * bins.length)] || 0) / 255;
+      const x = course(z) + (1.33 + 0.42 * amp) * sin(z * 1.1 + 0.54 * sin(a)) + 0.076 * sin(i * 17);
+      p.setXYZ(
+        i,
+        x,
+        0.09 + (0.13 + 0.9 * amp + 0.31 * f) * (0.53 + 0.47 * sin(a)) + 0.12 * f * cos(i * 0.91),
+        z,
+      );
+      c.setXYZ(i, 0.42 + amp * 2 + f, 0.71 + amp * 1.68, 0.43 + 0.26 * cos(a));
+    }
+    p.needsUpdate = c.needsUpdate = true;
+    if (group.current) group.current.position.x = 0.21 * sin(t * 0.74);
+  });
+  return (
+    <>
+      <points name="沿溪声纹" geometry={spectrum.geometry} frustumCulled={false}>
         <pointsMaterial
-          color="#b8dcd0"
-          size={0.085}
+          map={getGlowOrbTexture()}
           transparent
-          opacity={0.78}
-          sizeAttenuation
+          vertexColors
+          size={0.117}
           depthWrite={false}
+          blending={T.AdditiveBlending}
         />
       </points>
-
-      {/* 山谷回声波纹环 */}
-      <group ref={ringsRef} position={[0, 1.3, -1.5]} rotation={[-Math.PI / 2, 0, 0]}>
-        {[0, 1, 2].map((idx) => (
-          <mesh key={idx}>
-            <ringGeometry args={[0.96, 1.0, 64]} />
-            <meshBasicMaterial color="#E2B26B" transparent opacity={0.32} side={THREE.DoubleSide} />
-          </mesh>
+      <group ref={group}>
+        {Array.from({ length: 14 }, (_, i) => (
+          <sprite
+            key={i}
+            position={[sin(i * 2) * 1.24, 0.31 + 0.28 * sin(i * 71), -9.9 + 0.29 * i]}
+            scale={[2.8, 1.6, 1]}
+          >
+            <spriteMaterial
+              transparent
+              map={getSoftSmokeTexture()}
+              opacity={0.19}
+              color="#badfd5"
+              depthWrite={false}
+            />
+          </sprite>
         ))}
       </group>
-    </group>
+    </>
   );
-};
+}
+export function Scene04ValleyEcho() {
+  const low = useJourneyStore((s) => s.quality !== 'high');
+  const [land, wood, leaves, water] = useMemo(() => ravine(low), [low]);
+  useGeometry(water);
+  const reduced = useJourneyStore((s) => s.reducedMotion);
+  const flow = useMemo(() => ({ time: { value: 0 } }), []);
+  useFrame((_, dt) => {
+    if (!reduced) flow.time.value += Math.min(0.06, dt);
+  });
+  return (
+    <>
+      <Horizon cool high={4} />
+      <hemisphereLight color="#bbe4ed" groundColor="#48624a" intensity={1.12} />
+      <Sun at={[-6, 16, -9]} span={18} intensity={3.47} color="#fff7ce" />
+      <Outcrop geo={land} />
+      <Solid geo={wood} />
+      <Leaves geo={leaves} />
+      <Stream center={course} width={banks} from={-13} to={17} shallow />
+      <mesh geometry={water}>
+        <shaderMaterial
+          side={T.DoubleSide}
+          transparent
+          depthWrite={false}
+          uniforms={flow}
+          vertexShader={`varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`}
+          fragmentShader={`varying vec3 p;uniform float time;void main(){
+            float strand=sin(p.x*89.+.6*sin(p.y*8.+time*7.));
+            float ribbon=sin(15.*sqrt(max(.01,4.-p.y))-time*12.+p.x*7.+strand*1.4);
+            float foam=1.-smoothstep(.0,.48,p.y);
+            gl_FragColor=vec4(vec3(.69,.89,.87)+foam*.19,.32+.15*ribbon+.12*strand+foam*.24);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`}
+        />
+      </mesh>
+      <Echo />
+    </>
+  );
+}

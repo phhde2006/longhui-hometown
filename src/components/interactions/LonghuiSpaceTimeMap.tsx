@@ -220,16 +220,16 @@ export const LonghuiSpaceTimeMap: React.FC<{ onClose: () => void }> = ({ onClose
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, marginBottom: 14 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-              <span className="seal-stamp">交互五 · 实测经纬度探索</span>
+              <span className="seal-stamp">隆回风物地图</span>
               <span style={{ fontSize: 12, color: 'var(--mist)' }}>
-                110°38′–111°15′E · 27°00′–27°40′N · 收录 12 处经过核实的隆回文化地标
+                12 处文化地标 · 部分点位为近似位置
               </span>
             </div>
             <h2 className="font-cn-serif" style={{ margin: 0, fontSize: 24, letterSpacing: '0.1em' }}>
               穿越隆回的时空地图
             </h2>
           </div>
-          <button type="button" onClick={onClose} className="btn-editorial" style={{ padding: '8px 12px' }}>
+          <button type="button" data-dismiss onClick={onClose} className="btn-editorial" style={{ padding: '8px 12px' }}>
             <X size={16} /> 关闭
           </button>
         </div>
@@ -261,7 +261,7 @@ export const LonghuiSpaceTimeMap: React.FC<{ onClose: () => void }> = ({ onClose
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 310px), 1fr))',
             gap: 20,
             alignItems: 'stretch',
           }}

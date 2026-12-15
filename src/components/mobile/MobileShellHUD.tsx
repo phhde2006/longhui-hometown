@@ -272,7 +272,7 @@ export const MobileShellHUD: React.FC = () => {
                       setMenuOpen(false);
                     }}
                   >
-                    <Film size={12} /> 航拍画卷
+                    <Film size={12} /> AI 画卷
                   </button>
                   <button
                     type="button"

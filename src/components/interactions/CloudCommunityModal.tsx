@@ -63,6 +63,14 @@ export const CloudCommunityModal: React.FC = () => {
 
   const [tab, setTab] = useState<'guestbook' | 'gallery'>(communityInitialTab);
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(0);
+  const [revision, refresh] = useState(0);
+  const [saved, setSaved] = useState('');
+  const [statsMessage, setStatsMessage] = useState('');
+  const [gift, setGift] = useState('正在读取赠画…');
+  const [retryGift, retry] = useState(0);
+  const cache = React.useRef(new Map<string, SharedArtwork[]>());
+  const [more, setMore] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [stats, setStats] = useState<HomecomingStat[]>([]);
@@ -91,59 +99,91 @@ export const CloudCommunityModal: React.FC = () => {
 
   // 检测并拉取 URL 中携带的 ?work=<uuid> 专属云端分享作品
   useEffect(() => {
-    if (!sharedWorkIdFromUrl || !cloudReady) return;
+    if (!sharedWorkIdFromUrl) return;
+    if (!cloudReady) {
+      setGift('这是本地展示版，无法读取云端赠画。你仍可浏览六章或制作自己的作品。');
+      return;
+    }
+    setGift('正在读取赠画…');
     let cancelled = false;
     fetchSharedArtworkById(sharedWorkIdFromUrl)
       .then((work) => {
         if (!cancelled && work) {
           setFeaturedWork(work);
-        }
+        } else if (!cancelled) setGift('未找到作品，链接可能已失效。');
       })
       .catch(() => {
-        // 忽略无效分享 ID
+        if (!cancelled) setGift('暂时无法连接画廊，请重试。');
       });
     return () => {
       cancelled = true;
     };
-  }, [sharedWorkIdFromUrl, cloudReady]);
-
-  const loadAll = useCallback(async () => {
-    if (!cloudReady) return;
+  }, [sharedWorkIdFromUrl, cloudReady, retryGift]);
+  const loadAll = () => {
+    cache.current.clear();
+    refresh((v) => v + 1);
+  };
+  useEffect(() => {
+    if (!communityModalOpen || !cloudReady) return;
+    let alive = true;
+    setStatsMessage('统计加载中…');
+    fetchHomecomingStats()
+      .then((rows) => {
+        if (!alive) return;
+        setStats(rows);
+        setStatsMessage('');
+      })
+      .catch(() => {
+        if (alive) setStatsMessage('归乡统计暂不可用');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [communityModalOpen, cloudReady, revision]);
+  useEffect(() => {
+    if (stats.length) setTotalHomecomings(stats.reduce((sum, row) => sum + row.visit_count, 0));
+  }, [stats, setTotalHomecomings]);
+  const filter = tab === 'gallery' ? kindFilter : townshipFilter;
+  useEffect(() => {
+    if (!communityModalOpen || !cloudReady) return;
+    let alive = true;
     setLoading(true);
     setErrorMsg(null);
-    try {
-      const [statsRows, gbRows, artRows] = await Promise.all([
-        fetchHomecomingStats(),
-        fetchGuestbookEntries(townshipFilter, 30),
-        fetchSharedArtworks(kindFilter, 24),
-      ]);
-      setStats(statsRows);
-      setEntries(gbRows);
-      setArtworks(artRows);
-      const sum = statsRows.reduce((acc, row) => acc + (row.visit_count || 0), 0);
-      setTotalHomecomings(sum);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : '加载云端数据失败，请稍后重试');
-    } finally {
-      setLoading(false);
+    async function fetchTab() {
+      if (tab === 'guestbook') {
+        const rows = await fetchGuestbookEntries(townshipFilter, 30);
+        if (alive) setEntries(rows);
+      } else {
+        const key = kindFilter + ':' + page;
+        const rows = cache.current.get(key) ?? (await fetchSharedArtworks(kindFilter, 9, page * 8));
+        if (!alive) return;
+        if (cache.current.size > 7) cache.current.clear();
+        cache.current.set(key, rows);
+        setArtworks(rows.slice(0, 8));
+        setMore(rows.length > 8);
+      }
     }
-  }, [cloudReady, townshipFilter, kindFilter, setTotalHomecomings]);
-
-  useEffect(() => {
-    if (communityModalOpen) {
-      void loadAll();
-    }
-  }, [communityModalOpen, loadAll]);
-
-  const totalVisits = useMemo(
-    () => stats.reduce((acc, row) => acc + (row.visit_count || 0), 0),
-    [stats],
-  );
+    void fetchTab()
+      .catch(() => {
+        if (!alive) return;
+        setErrorMsg('此栏暂时无法加载，请点右上角刷新。');
+        if (tab === 'guestbook') setEntries([]);
+        else setArtworks([]);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [communityModalOpen, cloudReady, revision, tab, filter, page]);
+  const totalVisits = useMemo(() => stats.reduce((acc, row) => acc + (row.visit_count || 0), 0), [stats]);
 
   const handleSubmitGuestbook = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
+    setSaved('');
     setSubmitting(true);
     try {
       const created = await createGuestbookEntry({
@@ -152,17 +192,21 @@ export const CloudCommunityModal: React.FC = () => {
         message,
         sceneTag: activeScene,
       });
-      setEntries((prev) => [created, ...prev]);
+      if (townshipFilter === '全部' || townshipFilter === township)
+        setEntries((prev) => [created, ...prev.filter((e) => e.id !== created.id)]);
       setMessage('');
-      showToast('留墨已镌刻至云端山河墙');
+      setSaved('留言已保存。');
       // 同步为所选乡镇记一次归乡打卡
-      const nextCount = await recordHomecomingVisit(township, true);
+      const nextCount = await recordHomecomingVisit(township, true).catch(() => {
+        setSaved('留言已保存，归乡统计暂未更新。无需重新提交。');
+        return null;
+      });
       if (nextCount !== null) {
         setStats((prev) => {
           const updated = prev.map((row) =>
             row.township === township ? { ...row, visit_count: nextCount } : row,
           );
-          setTotalHomecomings(updated.reduce((acc, r) => acc + r.visit_count, 0));
+
           return updated;
         });
       }
@@ -183,7 +227,7 @@ export const CloudCommunityModal: React.FC = () => {
           const updated = prev.map((row) =>
             row.township === targetTown ? { ...row, visit_count: nextCount } : row,
           );
-          setTotalHomecomings(updated.reduce((acc, r) => acc + r.visit_count, 0));
+
           return updated;
         });
       }
@@ -209,6 +253,7 @@ export const CloudCommunityModal: React.FC = () => {
     setLikedArtworkIds((prev) => [...prev, id]);
     try {
       const newLikes = await likeSharedArtwork(id);
+      cache.current.clear();
       setArtworks((prev) => prev.map((row) => (row.id === id ? { ...row, likes: newLikes } : row)));
       if (featuredWork && featuredWork.id === id) {
         setFeaturedWork({ ...featuredWork, likes: newLikes });
@@ -245,6 +290,22 @@ export const CloudCommunityModal: React.FC = () => {
   return (
     <>
       {/* 朋友打开 ?work=<uuid> 专属链接时的「故人赠画」直达弹窗 */}
+      {sharedWorkIdFromUrl && !featuredWork && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="故人赠画">
+          <div className="ink-panel modal-shell-md">
+            <h2>故人赠画</h2>
+            <p role="status">{gift}</p>
+            {cloudReady && (
+              <button onClick={() => retry((n) => n + 1)} className="btn-editorial">
+                重试
+              </button>
+            )}
+            <button className="btn-cinnabar" data-dismiss onClick={dismissFeaturedWork}>
+              关闭
+            </button>
+          </div>
+        </div>
+      )}
       {featuredWork && (
         <div
           className="modal-backdrop"
@@ -263,11 +324,24 @@ export const CloudCommunityModal: React.FC = () => {
               border: '1px solid rgba(217, 180, 126, 0.45)',
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 12,
+              }}
+            >
               <span style={{ fontSize: 11, color: '#E8C178', letterSpacing: '0.16em' }}>
                 云端赠画 · {KIND_LABELS[featuredWork.kind]}
               </span>
-              <button type="button" className="btn-editorial" style={{ padding: '4px 8px' }} onClick={dismissFeaturedWork}>
+              <button
+                type="button"
+                className="btn-editorial"
+                style={{ padding: '4px 8px' }}
+                data-dismiss
+                onClick={dismissFeaturedWork}
+              >
                 <X size={14} /> 关闭
               </button>
             </div>
@@ -292,7 +366,7 @@ export const CloudCommunityModal: React.FC = () => {
             </div>
             {featuredWork.note && (
               <p style={{ margin: '0 0 12px', fontSize: 13, lineHeight: 1.7, color: 'var(--xuan-dim)' }}>
-                {featuredWork.note}
+                数字创作 · {featuredWork.note}
               </p>
             )}
             <div style={{ fontSize: 11, color: 'var(--mist)', marginBottom: 12 }}>
@@ -340,16 +414,36 @@ export const CloudCommunityModal: React.FC = () => {
             }}
           >
             {/* 头部 */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 10,
+              }}
+            >
               <div style={{ minWidth: 0, flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#D9B47E', letterSpacing: '0.12em' }}>
-                  <Cloud size={13} style={{ flexShrink: 0 }} /> CLOUDBASE POSTGRESQL 实时同步
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 11,
+                    color: '#D9B47E',
+                    letterSpacing: '0.12em',
+                  }}
+                >
+                  <Cloud size={13} style={{ flexShrink: 0 }} /> {cloudReady ? '云端社区' : '本地展示'}
                 </div>
-                <h2 className="font-cn-serif" style={{ margin: '4px 0 2px', fontSize: 'clamp(20px, 4.2vw, 26px)' }}>
+                <h2
+                  className="font-cn-serif"
+                  style={{ margin: '4px 0 2px', fontSize: 'clamp(20px, 4.2vw, 26px)' }}
+                >
                   山河留墨 · 故人同频
                 </h2>
                 <div style={{ fontSize: 12, color: 'var(--mist)' }}>
-                  累计已有 <strong style={{ color: '#F2EBE0' }}>{totalVisits || '—'}</strong> 次归乡足迹点亮雪峰山河
+                  累计已有 <strong style={{ color: '#F2EBE0' }}>{totalVisits || '—'}</strong>{' '}
+                  次归乡足迹点亮雪峰山河
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
@@ -366,6 +460,7 @@ export const CloudCommunityModal: React.FC = () => {
                   type="button"
                   className="btn-editorial"
                   style={{ padding: '7px 11px', whiteSpace: 'nowrap', flexShrink: 0 }}
+                  data-dismiss
                   onClick={closeCommunityModal}
                 >
                   <X size={15} /> 关闭
@@ -383,10 +478,16 @@ export const CloudCommunityModal: React.FC = () => {
                   color: '#F2EBE0',
                 }}
               >
-                当前未检测到 CloudBase 环境变量（`VITE_CLOUDBASE_ENV_ID` / `VITE_PUBLISHABLE_KEY`），云端读写暂未启用。
+                当前为本地展示。可在工坊创作、收藏并下载图片，留言和云端分享暂未开放。
               </div>
             )}
 
+            {statsMessage && <small>{statsMessage}</small>}
+            {saved && tab === 'guestbook' && (
+              <div className="publication" role="status">
+                {saved}
+              </div>
+            )}
             {errorMsg && (
               <div
                 style={{
@@ -439,7 +540,14 @@ export const CloudCommunityModal: React.FC = () => {
             )}
 
             {/* Tab 切换 */}
-            <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(233,225,208,0.14)', paddingBottom: 10 }}>
+            <div
+              style={{
+                display: 'flex',
+                gap: 8,
+                borderBottom: '1px solid rgba(233,225,208,0.14)',
+                paddingBottom: 10,
+              }}
+            >
               <button
                 type="button"
                 className={tab === 'guestbook' ? 'btn-cinnabar' : 'btn-editorial'}
@@ -454,13 +562,19 @@ export const CloudCommunityModal: React.FC = () => {
                 style={{ fontSize: 13 }}
                 onClick={() => setTab('gallery')}
               >
-                <ImageIcon size={14} /> 非遗云画廊 ({artworks.length})
+                <ImageIcon size={14} /> 非遗云画廊
               </button>
             </div>
 
             {/* Tab 1: 山河留墨墙 */}
             {tab === 'guestbook' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 280px), 1fr))',
+                  gap: 16,
+                }}
+              >
                 {/* 写留墨表单 */}
                 <form
                   onSubmit={handleSubmitGuestbook}
@@ -478,7 +592,15 @@ export const CloudCommunityModal: React.FC = () => {
                     写一句给隆回的话
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--mist)' }}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        fontSize: 11,
+                        color: 'var(--mist)',
+                      }}
+                    >
                       <span>称呼 / 笔名</span>
                       <input
                         type="text"
@@ -496,7 +618,15 @@ export const CloudCommunityModal: React.FC = () => {
                         }}
                       />
                     </label>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--mist)' }}>
+                    <label
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        fontSize: 11,
+                        color: 'var(--mist)',
+                      }}
+                    >
                       <span>故乡乡镇</span>
                       <select
                         value={township}
@@ -518,7 +648,15 @@ export const CloudCommunityModal: React.FC = () => {
                     </label>
                   </div>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: 'var(--mist)' }}>
+                  <label
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 4,
+                      fontSize: 11,
+                      color: 'var(--mist)',
+                    }}
+                  >
                     <span>故乡寄语（2–200 字，实时公开展示）</span>
                     <textarea
                       required
@@ -588,9 +726,27 @@ export const CloudCommunityModal: React.FC = () => {
                               borderLeft: '2px solid #D9B47E',
                             }}
                           >
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                                <strong className="font-cn-serif" style={{ fontSize: 14, color: '#F2EBE0' }}>
+                            <div
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                alignItems: 'center',
+                                gap: 8,
+                                marginBottom: 6,
+                              }}
+                            >
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 8,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <strong
+                                  className="font-cn-serif"
+                                  style={{ fontSize: 14, color: '#F2EBE0' }}
+                                >
                                   {item.nickname}
                                 </strong>
                                 <span
@@ -608,7 +764,14 @@ export const CloudCommunityModal: React.FC = () => {
                                 {formatDateTime(item.created_at)}
                               </span>
                             </div>
-                            <p style={{ margin: '0 0 8px', fontSize: 13, lineHeight: 1.72, color: '#E9E1D0' }}>
+                            <p
+                              style={{
+                                margin: '0 0 8px',
+                                fontSize: 13,
+                                lineHeight: 1.72,
+                                color: '#E9E1D0',
+                              }}
+                            >
                               {item.message}
                             </p>
                             <button
@@ -654,13 +817,35 @@ export const CloudCommunityModal: React.FC = () => {
                       type="button"
                       className={kindFilter === f.id ? 'btn-cinnabar' : 'btn-editorial'}
                       style={{ flex: '0 0 auto', fontSize: 11, padding: '5px 10px' }}
-                      onClick={() => setKindFilter(f.id)}
+                      onClick={() => {
+                        setPage(0);
+                        setKindFilter(f.id);
+                      }}
                     >
                       {f.label}
                     </button>
                   ))}
                 </div>
 
+                {cloudReady && (
+                  <div className="page-switch">
+                    <button
+                      className="btn-editorial"
+                      disabled={!page || loading}
+                      onClick={() => setPage((n) => n - 1)}
+                    >
+                      上一页
+                    </button>{' '}
+                    第 {page + 1} 页{' '}
+                    <button
+                      className="btn-editorial"
+                      disabled={!more || loading}
+                      onClick={() => setPage((n) => n + 1)}
+                    >
+                      下一页
+                    </button>
+                  </div>
+                )}
                 {loading ? (
                   <div style={{ padding: 28, textAlign: 'center', fontSize: 12, color: 'var(--mist)' }}>
                     正在加载云端数字非遗画廊…
@@ -679,14 +864,15 @@ export const CloudCommunityModal: React.FC = () => {
                     <Sparkles size={18} color="#D9B47E" style={{ marginBottom: 6 }} />
                     <div>云画廊尚待第一幅佳作入驻。</div>
                     <div style={{ fontSize: 12 }}>
-                      前往「数字挑花」「滩头印刷机」或「记忆行囊」点击 <strong>云端分享</strong>，即可生成专属链接并陈列于此。
+                      前往「数字挑花」「滩头印刷机」或「记忆行囊」点击 <strong>云端分享</strong>
+                      ，即可生成专属链接并陈列于此。
                     </div>
                   </div>
                 ) : (
                   <div
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 220px), 1fr))',
                       gap: 12,
                     }}
                   >
@@ -715,9 +901,20 @@ export const CloudCommunityModal: React.FC = () => {
                               display: 'block',
                             }}
                           />
-                          <div style={{ padding: 10, display: 'flex', flexDirection: 'column', gap: 6, flex: 1 }}>
+                          <div
+                            style={{
+                              padding: 10,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: 6,
+                              flex: 1,
+                            }}
+                          >
                             <div style={{ fontSize: 10, color: '#D9B47E' }}>{KIND_LABELS[work.kind]}</div>
-                            <div className="font-cn-serif" style={{ fontSize: 14, fontWeight: 600, color: '#F2EBE0' }}>
+                            <div
+                              className="font-cn-serif"
+                              style={{ fontSize: 14, fontWeight: 600, color: '#F2EBE0' }}
+                            >
                               {work.title}
                             </div>
                             <div style={{ fontSize: 11, color: 'var(--mist)' }}>
@@ -727,7 +924,12 @@ export const CloudCommunityModal: React.FC = () => {
                               <button
                                 type="button"
                                 className="btn-editorial"
-                                style={{ flex: 1, fontSize: 11, padding: '5px 6px', justifyContent: 'center' }}
+                                style={{
+                                  flex: 1,
+                                  fontSize: 11,
+                                  padding: '5px 6px',
+                                  justifyContent: 'center',
+                                }}
                                 onClick={() => void handleLikeArtwork(work.id)}
                               >
                                 <Heart size={12} color={liked ? '#FF8B82' : undefined} /> {work.likes}
@@ -735,7 +937,12 @@ export const CloudCommunityModal: React.FC = () => {
                               <button
                                 type="button"
                                 className="btn-editorial"
-                                style={{ flex: 1, fontSize: 11, padding: '5px 6px', justifyContent: 'center' }}
+                                style={{
+                                  flex: 1,
+                                  fontSize: 11,
+                                  padding: '5px 6px',
+                                  justifyContent: 'center',
+                                }}
                                 onClick={() => void handleCopyShareLink(work.id)}
                               >
                                 {copied ? <Check size={12} color="#7FB069" /> : <Copy size={12} />}{' '}

@@ -97,7 +97,9 @@ export const Scene06DepthCinema: React.FC = () => {
 
   // 优先加载当前季节彩图与深度图，其余 3 季在空闲时预热，减少进场瞬间并发带宽压力
   const loaderRef = useRef<THREE.TextureLoader | null>(null);
-  const textureBankRef = useRef<Partial<Record<SeasonId, { color: THREE.Texture; depth: THREE.Texture }>>>({});
+  const textureBankRef = useRef<
+    Partial<Record<SeasonId, { color: THREE.Texture; depth: THREE.Texture }>>
+  >({});
 
   const ensureSeasonTextures = (k: SeasonId) => {
     const existing = textureBankRef.current[k];
@@ -119,8 +121,10 @@ export const Scene06DepthCinema: React.FC = () => {
     return pair;
   };
 
-  const initialPair = useMemo(() => ensureSeasonTextures(season), // eslint-disable-next-line react-hooks/exhaustive-deps
-    []);
+  const initialPair = useMemo(
+    () => ensureSeasonTextures(season), // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
 
   const glowOrbTex = useMemo(() => getGlowOrbTexture(), []);
   const smokeTex = useMemo(() => getSoftSmokeTexture(), []);
@@ -169,12 +173,12 @@ export const Scene06DepthCinema: React.FC = () => {
   // 卸载释放所有已加载四季贴图显存
   useEffect(() => {
     return () => {
-      (Object.values(textureBankRef.current) as Array<{ color: THREE.Texture; depth: THREE.Texture }>).forEach(
-        (pair) => {
-          pair.color.dispose();
-          pair.depth.dispose();
-        },
-      );
+      (
+        Object.values(textureBankRef.current) as Array<{ color: THREE.Texture; depth: THREE.Texture }>
+      ).forEach((pair) => {
+        pair.color.dispose();
+        pair.depth.dispose();
+      });
       textureBankRef.current = {};
     };
   }, []);

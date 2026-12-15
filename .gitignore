@@ -16,3 +16,6 @@ Thumbs.db
 *.log
 npm-debug.log*
 *.zip
+
+# Generated Blender scene and its local save backups
+/tools/blender/Village.blend*

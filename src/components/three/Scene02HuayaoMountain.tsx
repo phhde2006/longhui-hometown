@@ -2,10 +2,8 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { HUAYAO_MOTIFS } from '../../data/huayaoMotifs';
-import {
-  embroideryStitchFragmentShader,
-  embroideryStitchVertexShader,
-} from '../../shaders/embroideryStitchShader';
+import { Model, Solid, P, cos, sin, useGeometry } from './craft/Model';
+import { Studio } from './craft/Studio';
 import { useJourneyStore } from '../../store/useJourneyStore';
 import { pointerNdcRef } from '../../store/pointerRef';
 import { soundEngine } from '../../audio/SoundEngine';
@@ -17,6 +15,96 @@ const SLOT_COLORS: Record<number, string> = {
   4: '#2F77B3', // 晴空钴蓝
 };
 
+const clothZ = (x: number, y: number) =>
+  (1 - (y * y) / 5.0625) *
+  (0.082 * cos(x * 2.02) + 0.026 * sin(7 * x + y * 0.72) + 0.015 * cos(x * 13) - 0.043);
+function textile() {
+  const m = new Model(),
+    frame = new Model(),
+    rust = '#b63524',
+    gold = '#d9a85d',
+    indigo = '#192738';
+  for (const s of [-1, 1]) {
+    m.grid(128, 72, (u, v) => {
+      const x = (u - 0.5) * 4.45,
+        y = (v - 0.5) * 4.5;
+      return [[x, y, clothZ(x, y) + (s - 1) * 0.024], indigo, 0.78 + m.rand() * 0.37];
+    });
+    m.grid(84, 1, (u, v) => {
+      const y = (u - 0.5) * 4.5;
+      return [[s * 2.225, y, clothZ(s * 2.225, y) - 0.048 * v], indigo];
+    });
+    const y = s * 2.25;
+    frame.rod([-2.82, y, 0], [2.82, y, 0], 0.098, '#693720', 0.098, 24);
+    frame.rod([-2.23, y, 0], [2.23, y, 0], 0.113, indigo, 0.113, 28);
+    for (const q of [-1, 1]) {
+      for (const x of [2.28, 2.36, 2.71, 2.78])
+        frame.rod([x * q, y, 0], [(x + 0.034) * q, y, 0], 0.127, gold, 0.127, 16);
+      frame.lump([2.86 * q, y, 0], [0.103, 0.142, 0.142], '#713723', 2, 0);
+    }
+    for (const vertical of [true, false]) {
+      function pt(k: number, w: number): P {
+        const [x, y] = vertical ? [w * s, k] : [k, w * s];
+        return [x, y, clothZ(x, y) + 0.023];
+      }
+      for (const w of [1.891, 1.953, 2.083, 2.149, 2.19]) {
+        const line = Array.from({ length: 74 }, (_, i) => pt((i / 73 - 0.5) * 4.4, w));
+        m.tube(
+          line,
+          w === 1.953 || w === 2.149 ? 0.028 : 0.011,
+          w === 2.149 || w === 1.953 ? rust : gold,
+          5,
+        );
+      }
+      for (let j = -12; j <= 12; j++) {
+        const k = j * 0.15;
+        m.tube(
+          [pt(k - 0.075, 2.021), pt(k, 1.958), pt(k + 0.075, 2.021), pt(k, 2.084), pt(k - 0.075, 2.021)],
+          0.012,
+          j % 2 ? '#ead7aa' : rust,
+          4,
+        );
+      }
+    }
+    for (let j = 0; j < 13; j++) {
+      const x = s * (2.298 + 0.033 * m.rand());
+      m.tube(
+        [
+          [x, -2.26, 0],
+          [x, -2.428, 0.046],
+          [x + 0.152 * m.rand() * s, -2.76 - m.rand() * 0.135, 0.086],
+        ],
+        0.011,
+        j % 4 ? rust : gold,
+      );
+    }
+  }
+  for (let k = -105; k <= 105; k++) {
+    const x = k * 0.021;
+    m.grid(1, 18, (u, v) => {
+      const y = (v - 0.5) * 4.34;
+      return [[x + 0.006 * u, y, clothZ(x, y) + 0.003], '#2c3b4a'];
+    });
+  }
+  return [m.build(), frame.build()];
+}
+function stitch(high: boolean, upper: boolean) {
+  const m = new Model();
+  const strands = high ? 3 : 1;
+  for (let j = 0; j < strands; j++) {
+    const pts: P[] = Array.from({ length: 11 }, (_, k) => {
+      const u = k / 10,
+        a = 2 * Math.PI * (j / strands + u * 1.6);
+      return [
+        (u - 0.5) * 0.312,
+        high ? 0.014 * cos(a) : 0,
+        -0.022 + Math.pow(sin(Math.PI * u), 0.51) * (upper ? 0.106 : 0.058) + (high ? 0.013 * sin(a) : 0),
+      ];
+    });
+    m.tube(pts, high ? 0.015 : 0.026, '#ffffff', high ? 5 : 6);
+  }
+  return m.build();
+}
 export const Scene02HuayaoMountain: React.FC = () => {
   const selectedMotifId = useJourneyStore((s) => s.selectedMotifId);
   const reducedMotion = useJourneyStore((s) => s.reducedMotion);
@@ -25,7 +113,6 @@ export const Scene02HuayaoMountain: React.FC = () => {
   const [hoveredCloth, setHoveredCloth] = useState(false);
   const [explodeLocked, setExplodeLocked] = useState(false);
 
-  const clothMatRef = useRef<THREE.ShaderMaterial>(null);
   const tapestryGroupRef = useRef<THREE.Group>(null);
   const stitchMeshARef = useRef<THREE.InstancedMesh>(null);
   const stitchMeshBRef = useRef<THREE.InstancedMesh>(null);
@@ -44,7 +131,7 @@ export const Scene02HuayaoMountain: React.FC = () => {
       const bx = (c - half) * step;
       const by = (half - r) * step;
       const dist = Math.hypot(bx, by);
-      const dirX = dist > 0.01 ? bx / dist : (idx % 2 === 0 ? 0.5 : -0.5);
+      const dirX = dist > 0.01 ? bx / dist : idx % 2 === 0 ? 0.5 : -0.5;
       const dirY = dist > 0.01 ? by / dist : 0.5;
       return {
         bx,
@@ -57,200 +144,83 @@ export const Scene02HuayaoMountain: React.FC = () => {
     });
   }, [motif]);
 
-  const clothUniforms = useMemo(
-    () => ({
-      uClothColor: { value: new THREE.Color('#172230') },
-      uThreadColor: { value: new THREE.Color('#E8B135') },
-      uTime: { value: 0 },
-    }),
-    [],
+  const [fabric, wood] = useMemo(textile, []);
+  const threads = useMemo(
+    () => [stitch(quality === 'high', false), stitch(quality === 'high', true)],
+    [quality],
   );
-
-  // 高山万贯冲梯田等高环
-  const terraceRings = useMemo(() => {
-    return Array.from({ length: 8 }, (_, idx) => ({
-      radius: 4.5 + idx * 1.45,
-      y: -1.6 - idx * 0.24,
-      color: idx % 2 === 0 ? '#24362f' : '#2d433a',
-    }));
-  }, []);
-
-  // 崇木凼古木寨木屋轮廓
-  const villageHouses = useMemo(
-    () => [
-      { pos: [-5.8, -1.45, -3.5] as [number, number, number], scale: [1.1, 0.7, 0.8] as [number, number, number] },
-      { pos: [-4.4, -1.25, -4.6] as [number, number, number], scale: [0.95, 0.62, 0.75] as [number, number, number] },
-      { pos: [5.4, -1.4, -3.9] as [number, number, number], scale: [1.2, 0.74, 0.85] as [number, number, number] },
-      { pos: [4.0, -1.15, -5.2] as [number, number, number], scale: [0.9, 0.58, 0.7] as [number, number, number] },
-    ],
-    [],
-  );
-
-  const dummy = useMemo(() => new THREE.Object3D(), []);
-  const explodeRef = useRef(0);
-
-  useFrame((state, rawDelta) => {
-    const t = reducedMotion ? 0 : state.clock.getElapsedTime();
-    const dt = Math.min(rawDelta, 0.05);
-
-    if (clothMatRef.current) {
-      clothMatRef.current.uniforms.uTime.value = t;
-    }
-
-    // 鼠标在画布游走或悬停织锦时，自动触发针脚向三维空间渐进拆解
-    const pointerEnergy = Math.min(1, Math.hypot(pointerNdcRef.x, pointerNdcRef.y) * 0.92);
-    const targetExplode = explodeLocked
-      ? 1.0
-      : hoveredCloth
-      ? 0.82
-      : pointerEnergy * 0.42;
-
-    explodeRef.current = THREE.MathUtils.lerp(explodeRef.current, targetExplode, 1 - Math.exp(-5.0 * dt));
-
-    if (tapestryGroupRef.current && !reducedMotion) {
-      tapestryGroupRef.current.rotation.y = Math.sin(t * 0.25) * 0.14 + pointerNdcRef.x * 0.22;
-      tapestryGroupRef.current.rotation.x = -pointerNdcRef.y * 0.1;
-    }
-
-    if (stitchMeshARef.current && stitchMeshBRef.current) {
-      const ex = explodeRef.current;
-      for (let i = 0; i < stitchUnits.length; i++) {
-        const u = stitchUnits[i];
-        // 计算与鼠标局部斥力
-        const mx = pointerNdcRef.x * 2.4;
-        const my = pointerNdcRef.y * 2.1;
-        const distToMouse = Math.hypot(u.bx - mx, u.by - my);
-        const localLift = Math.max(0, 1 - distToMouse / 1.8) * 1.15;
-
-        const spread = ex * 0.45 + localLift * 0.35;
-        const zOffset = 0.08 + ex * (0.65 + Math.sin(u.phase + t * 1.4) * 0.35) + localLift * 0.95;
-        const x = u.bx + u.dirX * spread;
-        const y = u.by + u.dirY * spread;
-
-        // 斜线 A (/)
-        dummy.position.set(x, y, zOffset);
-        dummy.rotation.set(ex * 0.22, ex * 0.35, Math.PI / 4 + ex * Math.sin(u.phase) * 0.35);
-        dummy.scale.set(1, 1, 1);
+  useGeometry(threads[0]);
+  useGeometry(threads[1]);
+  const target = useRef(0),
+    dummy = useMemo(() => new THREE.Object3D(), []);
+  useFrame(({ clock }, delta) => {
+    const t = reducedMotion ? 0 : clock.elapsedTime;
+    const goal = explodeLocked ? 1 : hoveredCloth && !reducedMotion ? 0.6 : 0;
+    const prev = target.current;
+    target.current = reducedMotion ? goal : THREE.MathUtils.damp(prev, goal, 6, Math.min(delta, 0.05));
+    if (Math.abs(target.current - goal) < 0.0005) target.current = goal;
+    const ex = target.current;
+    for (const [layer, mesh] of [stitchMeshARef.current, stitchMeshBRef.current].entries()) {
+      if (!mesh || (!ex && !prev && mesh.instanceColor)) continue;
+      stitchUnits.forEach(({ bx: x, by: y, dirX, dirY, phase, color }, i) => {
+        const slopeX = (clothZ(x + 0.01, y) - clothZ(x - 0.01, y)) * 50;
+        const slopeY = (clothZ(x, y + 0.01) - clothZ(x, y - 0.01)) * 50;
+        const lift = Math.max(
+          0,
+          1 - Math.hypot(x - pointerNdcRef.x * 2.7, y - pointerNdcRef.y * 2.3) / 1.7,
+        );
+        dummy.position.set(
+          x + ex * 0.36 * dirX,
+          y + ex * 0.36 * dirY,
+          clothZ(x, y) + ex * (0.61 + 0.24 * layer + 0.22 * sin(phase + t) + 0.49 * lift),
+        );
+        dummy.rotation.set(
+          Math.atan(slopeY) + ex * 0.15,
+          -Math.atan(slopeX) + ex * 0.29,
+          ((layer ? -1 : 1) * Math.PI) / 4 + ex * sin(phase) * 0.31,
+        );
         dummy.updateMatrix();
-        stitchMeshARef.current.setMatrixAt(i, dummy.matrix);
-        stitchMeshARef.current.setColorAt(i, u.color);
-
-        // 斜线 B (\) 形成正宗十字交叉“清纱针法”
-        dummy.position.set(x, y, zOffset + 0.025 + ex * 0.18);
-        dummy.rotation.set(-ex * 0.18, -ex * 0.28, -Math.PI / 4 - ex * Math.cos(u.phase) * 0.35);
-        dummy.updateMatrix();
-        stitchMeshBRef.current.setMatrixAt(i, dummy.matrix);
-        stitchMeshBRef.current.setColorAt(i, u.color);
-      }
-      stitchMeshARef.current.instanceMatrix.needsUpdate = true;
-      stitchMeshBRef.current.instanceMatrix.needsUpdate = true;
-      if (stitchMeshARef.current.instanceColor) stitchMeshARef.current.instanceColor.needsUpdate = true;
-      if (stitchMeshBRef.current.instanceColor) stitchMeshBRef.current.instanceColor.needsUpdate = true;
+        mesh.setMatrixAt(i, dummy.matrix);
+        mesh.setColorAt(i, color);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   });
-
-  // 飘浮彩线星点
-  const sparkCount = quality === 'low' ? 160 : 420;
-  const sparkPositions = useMemo(() => {
-    const arr = new Float32Array(sparkCount * 3);
-    for (let i = 0; i < sparkCount; i++) {
-      arr[i * 3] = (Math.random() - 0.5) * 16;
-      arr[i * 3 + 1] = -1.2 + Math.random() * 6.5;
-      arr[i * 3 + 2] = (Math.random() - 0.5) * 12;
-    }
-    return arr;
-  }, [sparkCount]);
-
   return (
-    <group>
-      {/* 悬浮三维花瑶挑花织锦（点击锁定/复原针脚三维拆解） */}
-      <group
-        ref={tapestryGroupRef}
-        position={[0, 1.35, 0.2]}
-        onPointerOver={() => {
-          setHoveredCloth(true);
-          soundEngine.playStitchPluck(2);
-        }}
-        onPointerOut={() => setHoveredCloth(false)}
-        onClick={() => {
-          setExplodeLocked((v) => !v);
-          soundEngine.playStitchPluck(4);
-        }}
-      >
-        {/* 藏青粗纱土布底面 */}
-        <mesh>
-          <planeGeometry args={[4.45, 4.45, 24, 24]} />
-          <shaderMaterial
-            ref={clothMatRef}
-            vertexShader={embroideryStitchVertexShader}
-            fragmentShader={embroideryStitchFragmentShader}
-            uniforms={clothUniforms}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-
-        {/* 木质卷轴边框 */}
-        <mesh position={[0, 2.28, 0.02]}>
-          <cylinderGeometry args={[0.06, 0.06, 4.8, 12]} />
-          <meshStandardMaterial color="#3c2a1e" roughness={0.7} />
-        </mesh>
-        <mesh position={[0, -2.28, 0.02]}>
-          <cylinderGeometry args={[0.06, 0.06, 4.8, 12]} />
-          <meshStandardMaterial color="#3c2a1e" roughness={0.7} />
-        </mesh>
-
-        {/* 独立可拆解三维十字针脚矩阵 */}
-        <instancedMesh
-          key={`${motif.id}-a-${stitchUnits.length}`}
-          ref={stitchMeshARef}
-          args={[undefined, undefined, stitchUnits.length]}
-        >
-          <boxGeometry args={[0.22, 0.048, 0.035]} />
-          <meshStandardMaterial roughness={0.48} metalness={0.08} />
-        </instancedMesh>
-        <instancedMesh
-          key={`${motif.id}-b-${stitchUnits.length}`}
-          ref={stitchMeshBRef}
-          args={[undefined, undefined, stitchUnits.length]}
-        >
-          <boxGeometry args={[0.22, 0.048, 0.035]} />
-          <meshStandardMaterial roughness={0.48} metalness={0.08} />
-        </instancedMesh>
-      </group>
-
-      {/* 万贯冲高山梯田环形山脊 */}
-      <group position={[0, 0, -2.5]}>
-        {terraceRings.map((ring, idx) => (
-          <mesh key={idx} position={[0, ring.y, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <ringGeometry args={[ring.radius - 0.68, ring.radius, 64]} />
-            <meshStandardMaterial color={ring.color} roughness={0.92} side={THREE.DoubleSide} />
-          </mesh>
+    <>
+      <Studio kind="loom" />
+      <group ref={tapestryGroupRef} position={[0, 1.35, 0.2]}>
+        <Solid geo={fabric} />
+        <Solid geo={wood} />
+        {threads.map((g, j) => (
+          <instancedMesh
+            key={motif.id + j + quality}
+            geometry={g}
+            args={[g, undefined, stitchUnits.length]}
+            ref={j ? stitchMeshBRef : stitchMeshARef}
+            frustumCulled={false}
+          >
+            <meshStandardMaterial roughness={0.63} />
+          </instancedMesh>
         ))}
+        <mesh
+          position-z={0.14}
+          onPointerOver={() => {
+            setHoveredCloth(true);
+            soundEngine.playStitchPluck(2);
+          }}
+          onPointerOut={() => setHoveredCloth(false)}
+          onClick={() => {
+            setExplodeLocked((v) => !v);
+            setHoveredCloth(false);
+            soundEngine.playStitchPluck(4);
+          }}
+        >
+          <planeGeometry args={[4.45, 4.5]} />
+          <meshBasicMaterial colorWrite={false} depthWrite={false} />
+        </mesh>
       </group>
-
-      {/* 崇木凼古树与木屋剪影 */}
-      {villageHouses.map((h, i) => (
-        <group key={i} position={h.pos}>
-          <mesh scale={h.scale}>
-            <boxGeometry args={[1, 1, 1]} />
-            <meshStandardMaterial color="#2a211b" roughness={0.9} />
-          </mesh>
-          <mesh position={[0, h.scale[1] * 0.72, 0]} rotation={[0, Math.PI / 4, 0]}>
-            <coneGeometry args={[h.scale[0] * 0.85, 0.55, 4]} />
-            <meshStandardMaterial color="#1d1b1a" roughness={0.85} />
-          </mesh>
-          {/* 窗棂暖灯 */}
-          <pointLight position={[0, 0.1, 0.6]} color="#f0b662" intensity={0.45} distance={3.5} />
-        </group>
-      ))}
-
-      {/* 飘散丝线微粒 */}
-      <points>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[sparkPositions, 3]} />
-        </bufferGeometry>
-        <pointsMaterial color="#E8B135" size={0.055} transparent opacity={0.48} />
-      </points>
-    </group>
+    </>
   );
 };

@@ -320,7 +320,7 @@ export const HuayaoStitchLab: React.FC<{ onClose: () => void }> = ({ onClose }) 
           </div>
           <button
             type="button"
-            onClick={onClose}
+            data-dismiss onClick={onClose}
             className="btn-editorial"
             aria-label="关闭挑花实验室"
             style={{ padding: '8px 12px' }}
@@ -332,7 +332,7 @@ export const HuayaoStitchLab: React.FC<{ onClose: () => void }> = ({ onClose }) 
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
             gap: 24,
             alignItems: 'start',
           }}
